@@ -14,6 +14,14 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### Android app
+
+- **Switch between a server and the phone in one tap.** A line above the page
+  says which HostMan it is — *On this phone* or the server's name — with a
+  **Switch** to the other, and a long press on the icon offers *Switch to …*
+  beside Settings. Nothing is moved or deleted: each mode keeps its address,
+  or its hosts and key, for when you switch back.
+
 ### Installing and updating
 
 - **Updating an older install no longer fails on its database.** The sleep and
