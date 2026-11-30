@@ -87,7 +87,7 @@ func TestShellRunsACommandOverSSH(t *testing.T) {
 
 	// A marker rather than a prompt: what a login shell prints before it is
 	// ready is the host's business, and none of it is ours to predict.
-	if err := s.Write([]byte("echo dep''loyer-was-here\n")); err != nil {
+	if err := s.Write([]byte("echo host''man-was-here\n")); err != nil {
 		t.Fatalf("type at the shell: %v", err)
 	}
 	awaitScreen(t, s, "hostman-was-here")
