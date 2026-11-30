@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The dot before "nakedpi.local:8899" in the mode bar. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <size android:width="7dp" android:height="7dp" />
-    <solid android:color="@color/hm_accent" />
-</shape>

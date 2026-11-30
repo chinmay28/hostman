@@ -132,8 +132,8 @@ jobs:
           echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
 
-      # The Android app: the thin client and the native phone mode. It
-      # carries no server; attached under a name that never changes.
+      # The Android app, which carries this release's server for its
+      # full-stack mode. Attached under a name that never changes.
       - name: Build hostman.apk
         if: steps.notes.outputs.release == 'true'
         working-directory: apps/android
@@ -147,7 +147,7 @@ jobs:
             echo "expected exactly one release APK, found: ${apks[*]}" >&2
             exit 1
           fi
-          if unzip -l "${apks[0]}" | grep -q "libhostman.so"; then echo "a server binary crept back into ${apks[0]}" >&2; exit 1; fi
+          unzip -l "${apks[0]}" | grep -q "lib/arm64-v8a/libhostman.so" || { echo "no server in ${apks[0]}" >&2; exit 1; }
           cp "${apks[0]}" ../../dist/hostman.apk
 
       - name: Checksums

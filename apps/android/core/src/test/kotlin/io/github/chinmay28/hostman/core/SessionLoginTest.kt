@@ -3,6 +3,7 @@ package io.github.chinmay28.hostman.core
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +28,14 @@ class SessionLoginTest {
         assertEquals(cookie, SessionLogin.sessionCookie(listOf("other=1; Path=/", cookie)))
         assertNull(SessionLogin.sessionCookie(listOf("hostman_session=; Path=/")))
         assertNull(SessionLogin.sessionCookie(null))
+    }
+
+    @Test
+    fun secretsAreLongAndFresh() {
+        val a = SessionLogin.newSecret()
+        assertEquals(43, a.length)
+        assertNotEquals(a, SessionLogin.newSecret())
+        assertTrue(AppConfig.pinGoodEnough(a))
     }
 
     /** The cookie's name is the server's. */

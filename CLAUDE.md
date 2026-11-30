@@ -26,36 +26,21 @@ under `## Unreleased` at the top; the maintainer renames it when releasing.
 
 ## The Android app
 
-`apps/android` is two modes under one first screen; `apps/android/README.md`
-says how and why. **Connect to a server** is HostMan's web UI in a web view.
-**Run on this phone** is HostMan as a native Kotlin/Compose app — no server
-process and no web view on the phone (the Go server is no longer built into the
-APK). Rules that keep it working:
+`apps/android` is HostMan's web UI in a web view, plus the real server for
+full-stack mode; `apps/android/README.md` says how and why. Two rules keep it
+working:
 
 - **Decisions live in `:core`** (plain Kotlin, JVM-tested, no Android
   imports); `:app` is platform glue. `./gradlew --no-daemon --max-workers=2
   -PcoreOnly :core:test` needs no SDK.
-- **The native mode is the one place HostMan's logic runs outside the
-  server**, and it is a port, not a second design: `core/phone` carries the
-  server's command rendering, validation, probe parsing, systemd screens,
-  power, provisioning, health checks and deploy runner, each with the Go
-  tests' cases as JUnit tests. The shell scripts it runs on hosts are the
-  server's constants copied byte for byte into
-  `core/src/main/resources/…/phone/scripts`, and `ScriptsTest` fails when one
-  differs from its Go constant — **a change to one of those scripts, or to the
-  rules ported beside it, is made on both sides in the same commit.** The
-  README's table maps each Kotlin file to its Go source.
-- **Switching modes never touches the other mode's data**: `core/ModeSwitch`
-  decides every switch (main screens, settings, launcher shortcut), the phone's
-  data is its own Room file, and the server's address is kept while on the
-  phone. The phone's SSH key is Keystore-wrapped and never exported.
-- **Server-side additions for the phone stay additive.** `internal/discovery`
-  (the thin client's network search) and the flags and variables the old
-  full-stack mode used (`-managed-by`, `-forward-bind`, `-discovery-port`,
-  `-name`, `HOSTMAN_DNS_FILE`/`HOSTMAN_DNS`/`HOSTMAN_TZ` in `internal/hostenv`)
-  are inert at their defaults except the network-search answer (on unless
-  `-discovery-port 0`); the discovery constants and the session cookie name
-  are checked against the Go source by `:core` tests.
+- **The server stays the same binary everywhere.** What the phone needs —
+  `-managed-by`, `-forward-bind`, `-discovery-port`, `-name`,
+  `HOSTMAN_DNS_FILE`/`HOSTMAN_DNS`/`HOSTMAN_TZ` (`internal/hostenv`) — is
+  additive, and inert at its default except the network-search answer
+  (`internal/discovery`, on unless `-discovery-port 0`). `core/ServerLaunch.kt` must only pass flags
+  `cmd/hostman` declares (a test checks), and the discovery constants and the
+  session cookie name are checked against the Go source the same way. Never run
+  the phone's server without a PIN.
 
 The page's hooks into the app go through `apps/web/src/lib/nativeApp.ts`,
 feature-detected on `window.hostmanApp`, and must do nothing in a browser.

@@ -72,8 +72,8 @@ test-provision:
 test-torrent:
 	cd server && HOSTMAN_DELUGE=1 $(GO) test ./internal/hostops/ -run RealDeluge -v
 
-## android: the Android app (apps/android), the thin client and the native
-## phone mode, stamped with this tree's version; needs a JDK 17+ and the
+## android: the Android app (apps/android) with the server built in for its
+## full-stack mode, stamped with this tree's version; needs a JDK 17+ and the
 ## Android SDK (ANDROID_HOME). The APK lands in apps/android/app/build/outputs.
 GRADLE := cd apps/android && ./gradlew --no-daemon --max-workers=2
 APP_VERSION := -PappVersionName=$(shell node scripts/version.mjs 2>/dev/null) \
@@ -83,9 +83,9 @@ android:
 	$(GRADLE) :app:assembleRelease $(APP_VERSION)
 
 ## test-android: the app's decisions as plain JVM tests (no Android SDK needed),
-## and the Go package the thin client depends on
+## and the Go packages the phone's server depends on
 test-android:
-	cd server && $(GO) test ./internal/discovery/
+	cd server && $(GO) test ./internal/hostenv/ ./internal/discovery/
 	$(GRADLE) -PcoreOnly :core:test
 
 vet:

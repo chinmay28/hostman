@@ -1,14 +1,18 @@
 # HostMan on Android
 
 The HostMan app puts HostMan on an Android phone. It works one of two ways, and
-switching between them is one tap from the main screen of either:
+you can switch between them at any time in the app's settings:
 
 | Mode | What runs where | Use it when |
 |---|---|---|
-| **Connect to a server** (thin client) | HostMan runs on another machine — usually the Raspberry Pi the [installer](../README.md#install) put it on. The phone opens its web interface, as a browser would. | You already run HostMan, and want it on your phone. This is the usual way, and the whole of HostMan. |
-| **Run on this phone** (native) | HostMan is an app of its own on the phone: its own hosts, apps and SSH key, kept in the app, reaching your hosts over SSH from the phone. No server, nothing listening. | You have no always-on machine to run HostMan on, or want a HostMan in your pocket that does not depend on one. |
+| **Connect to a server** (thin client) | HostMan runs on another machine — usually the Raspberry Pi the [installer](../README.md#install) put it on. The phone opens it, as a browser would. | You already run HostMan, and want it on your phone. This is the usual way. |
+| **Run HostMan on this phone** (full stack) | The whole of HostMan runs on the phone: its SSH key, its database, the deployments, the shells, and the web interface. | You have no always-on machine to run it on, or want a HostMan in your pocket that does not depend on one. |
 
-How it is built is in [apps/android/README.md](../apps/android/README.md).
+Either way the app shows HostMan's own web interface, so everything the browser
+does, the app does: hosts, apps and deployments with their logs, shells,
+services, files, cron, port forwards, Claude Code. This page covers what is
+different in the app. How it is built is in
+[apps/android/README.md](../apps/android/README.md).
 
 ## Install the app
 
@@ -21,14 +25,15 @@ https://github.com/chinmay28/hostman/releases/latest/download/hostman.apk
 
 Open that address on the phone, download the APK, and open it. Android asks once
 to let your browser install apps; allow it. A newer release installs over the
-old one, keeping your settings and the phone's hosts, apps and key. It needs
-Android 10 or newer, on any processor.
+old one, keeping your settings and, in full-stack mode, your hosts and key.
+
+It needs Android 10 or newer. Full-stack mode needs a 64-bit ARM phone (nearly
+every phone sold since 2017); on any other, the app is a thin client only and
+says so.
 
 ## The first screen
 
-The app asks where your HostMan is: two cards, **Connect to a server** and
-**Run on this phone**, and **Continue** once one is chosen. The app's version is
-under it; the developer badge is at the bottom (tap it).
+The app asks where HostMan runs.
 
 - **Connect to a server.** Type its address — `nakedpi.local`,
   `192.168.2.123`, or `https://hostman.example.com` — or tap **Find on this
@@ -37,144 +42,99 @@ under it; the developer badge is at the bottom (tap it).
   The search needs a HostMan from the same release as the app or later (it
   answers on UDP port 8900; `-discovery-port 0` turns that off); an older one is
   still reachable by typing its address.
-- **Run on this phone.** The native app opens on its Overview, with no hosts
-  yet. Add one by address, with the SSH user's password once so HostMan can
-  authorize the phone's key — or by running the two commands its Settings shows.
+- **Run HostMan on this phone.** HostMan starts on the phone and opens on its
+  overview, with no hosts yet. Add them as you would anywhere: by address, with
+  the SSH user's password once so HostMan can authorize its own key — or by
+  running the two commands Settings shows on each host.
 
-The choice is remembered: later launches go straight to it.
+The app's version is under **Continue**; the developer badge is at the bottom.
 
-## Switching
+## Following a deployment
 
-Switching is instant and loses nothing: each mode keeps its own state — the
-phone's hosts, apps and key; the server's address — and a switch never deletes
-or moves either.
+Open a deployment that is running — start one, or tap it in an app's history —
+and the app puts it in a notification: what is being deployed where, and the
+last line it printed. Leave the app, lock the phone: the notification keeps
+up, and when the deployment ends it says how — *Deployed CountRoster to
+nakedpi*, or *… failed* with the reason. Tap it to open the deployment's log.
 
-- **From the server's page:** the thin strip above it says which server you are
-  on (`● nakedpi.local:8899`); **Run on this phone** beside it switches.
-- **From the phone app:** the chip in the header says **On this phone**; it and
-  the **⋮** menu offer **Use a server (http://nakedpi.local:8899)**. Settings has
-  the same button under *Where HostMan runs*.
-- **From the home screen:** long-press the icon for **Switch to server** or
-  **Switch to phone**.
-- **In the app settings** (⚙ on the strip, HostMan's own *⚙ App settings*, or
-  a long press on the icon): *Run on this phone*.
+The deployment itself runs on HostMan, wherever that is; the notification only
+watches it, and **Stop following** in it stops the watching, not the
+deployment. If HostMan goes quiet — updating HostMan itself restarts it half way
+through — the app keeps asking for ten minutes before it gives up. Turn the
+notifications off with *Follow deployments in a notification* in the app's
+settings.
 
-If no server has been named yet, switching to one opens the address screen; a
-good address switches, and **Back** leaves you on the phone exactly as you were.
+## Settings
 
-## Run on this phone
+The app's settings are behind **⚙ App settings** in HostMan's own Settings tab
+(under *This app*), and behind a long press on the app's icon, which works
+whatever the server offers.
 
-It is HostMan's web interface, rebuilt natively: the same four tabs — Overview,
-Hosts, Apps, Settings — the same cards, badges, colours (light and dark with the
-phone) and words, and the same rules, because they are the server's own code
-ported to the app and checked against it.
+| Setting | Mode | What it does |
+|---|---|---|
+| Run HostMan on this phone | both | Full stack on, thin client off. If no server address is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
+| Server address, Find servers | thin client | Which HostMan the app opens. |
+| PIN for other devices | full stack | The PIN a laptop or another phone signs in with. The app signs itself in either way. |
+| Serve other devices on this network | full stack | Off: only this phone can reach its HostMan. On: other devices on the Wi-Fi can open `http://<phone's address>:8899`, with the PIN — which must be set first — and apps' port forwards listen for them too. The connection is not encrypted. |
+| Keep running when the app is closed | full stack | Off: HostMan stops when you leave the app. On: health checks and port forwards carry on, and other devices can still reach it; a notification with **Stop** says it is running. |
+| Name on the network | full stack | What a search from another phone lists this one as. |
+| Port | full stack | 8899 unless something else on the phone has it. |
+| Server log, Restart, Stop | full stack | What HostMan on the phone has said lately, and control over it. |
+| Follow deployments in a notification | both | See above. |
 
-**What it does**
+Switching to a thin client stops HostMan on the phone but deletes nothing:
+switching back finds its hosts as you left them.
 
-- **Hosts.** Add by name, address, port and user. With the user's password, it
-  signs in once, authorizes the phone's key, writes `/etc/sudoers.d/hostman`
-  and reconnects with the key alone to prove it — *Set up access* repeats that
-  on a host later. **Test connection** says which part is missing. The host's
-  SSH key is pinned at first contact; a changed one is refused loudly.
-- **Status and metrics.** Every host is probed when the app opens and once a
-  minute while it is open: CPU, memory, disks, swap, load, uptime and
-  temperature, plus hostname, OS, kernel and sudo. The phone keeps the latest
-  reading of each.
-- **Apps.** A name and its one-line install command, with `{{name}}`
-  parameters (quoted for you), an optional uninstall command and a health check
-  (`http://{HOST}:8787/` or `countroster.service`). Checked when saved, with the
-  server's messages.
-- **Deploying.** Pick a host, see the parameters and the exact command, deploy:
-  the log streams live, and a deployment keeps running — and reporting in a
-  notification with its latest line, then how it ended — after you leave the
-  app. **Redeploy** reopens it with the parameters used last; **Uninstall** runs
-  the uninstall command; **Forget** drops the record and leaves the host alone.
-  Each card says `On nakedpi · v1.4.0 · port 8787`, with **Open** for its page.
-- **Health.** After a deploy and every minute while the app is open.
-- **Services.** The systemd services and timers installed on a host by hand,
-  with the same filters; each one's state, memory, PID, restarts, what starts
-  it, **Start/Stop/Restart/Reload**, *Start at boot*, and its journal at 50, 200
-  or 1000 lines.
-- **Power.** Reboot, shut down or sleep a host (wake-on-LAN armed first), and
-  **Wake** one that is down — the packet goes from the phone, so the host must
-  be on the same network as the phone.
+## Full stack: what to know
 
-**Not in the phone app yet.** Port forwarding (there is no HostMan machine to
-listen on), the shell, files, adding or deleting services, cron, boot history,
-sleep schedules, torrents, VirtualBox, Ollama, Claude Code, metrics history and
-the busiest processes, anything while the app is closed, and updating HostMan
-itself. All of it is in the server; switch to one for it. The app's own Settings
-lists the same.
+- **It is never open.** A port on 127.0.0.1 is reachable by every app on a
+  phone, and this server holds a key that runs commands as root on every host.
+  So it always runs behind a PIN: yours if you set one, else a secret the app
+  generated and keeps to itself. The app signs its own web view in; you never
+  see a PIN screen unless you set a PIN and open HostMan from another device.
+- **Where its data lives.** HostMan's database — with its SSH private key — is
+  in the app's private storage, which no other app can read and Android's
+  backups leave out. **Uninstalling the app deletes it.** A reinstall makes a
+  new key, which every host then needs authorized again (Settings shows the
+  commands, or *Set up access* on a host does it with its password).
+- **Names on the home network.** Hosts called `nakedpi.local` are found by
+  multicast DNS, as a Linux machine finds them through avahi; anything else is
+  asked of the DNS servers of whichever network the phone is on.
+- **When the phone sleeps**, Android slows down background work, even with
+  *Keep running* on. A long deployment goes best with the screen on, or with
+  the deployment's page open.
+- **The phone is not a host.** HostMan on a Pi registers the Pi as its *home*
+  host and updates itself from Settings. On a phone there is no sshd to reach
+  and nothing to install into, so there is no home host, and Settings says
+  that the app is what updates HostMan here: install a newer `hostman.apk`.
 
-**The SSH key** is made on the phone, as a server makes its own: an ed25519
-pair whose private half is stored encrypted with a key held in the Android
-Keystore. Settings shows the public half (copy it), its fingerprint, and the two
-commands for setting a host up by hand; **Make a new key** replaces it, after
-which every host needs the new one. The private key is never exported.
+### What full stack cannot do
 
-**Your data** is in the app's private storage, which Android's backups leave
-out. **Uninstalling the app deletes it**, so export first. Settings → *Your
-data*:
+- **Manage the phone itself.** It has no sshd and no sudo; HostMan manages
+  other machines from it.
+- **Update itself.** *Update HostMan* is replaced by a note; a newer APK is the
+  update.
+- **Run while the phone is off the network.** Deployments, health checks and
+  port forwards need the hosts to be reachable from wherever the phone is.
+- **Run on 32-bit ARM or x86 phones.** Only `arm64-v8a` carries a server.
 
-- **Export to a file / Import a file.** A JSON file of your hosts (with their
-  pinned keys), apps and what is installed where:
+## Thin client: what to know
 
-  ```json
-  {"format": "hostman-export", "version": 1, "exportedAt": "2026-11-30T12:00:00Z",
-   "hosts": [{"name": "nakedpi", "address": "nakedpi.local", "port": 22,
-              "username": "pi", "hostKey": "ssh-ed25519 AAAA…", "wakeMac": ""}],
-   "apps": [{"name": "CountRoster", "description": "", "installCommand": "curl … | sudo bash",
-             "uninstallCommand": "", "params": [{"name": "port", "label": "Port",
-             "default": "8787", "help": "", "required": false}],
-             "healthType": "http", "healthTarget": "http://{HOST}:8787/"}],
-   "installations": [{"appName": "CountRoster", "hostName": "nakedpi", "params": {"port": "8787"}}]}
-  ```
-
-  The three lists are the server's own API shapes (`GET /api/hosts`,
-  `/api/apps`, `/api/installations`), so a file put together from those three
-  responses imports too. An import adds what is missing and never overwrites:
-  a host or app whose name is already here is left as it is.
-- **Import from a server / Copy to a server.** The same, straight from or to a
-  HostMan server's API (the thin client's address by default, with its PIN if
-  it has one). Copying adds the phone's hosts and apps the server lacks;
-  installations come from deployments there. The server and the phone each
-  have their own SSH key, so a host moved either way needs *Set up access* once
-  on the other side.
-
-**Upgrading from the full-stack mode.** Earlier versions ran HostMan's server on
-the phone. The first time the native app opens after the upgrade, it brings that
-server's hosts, apps, installations **and SSH key** across, so every host goes
-on trusting the phone; the old database is read, not changed.
-
-## Connect to a server
-
-The app shows the server's own web interface, so everything the browser does,
-the app does: hosts, apps and deployments with their logs, shells, services,
-files, cron, port forwards, Claude Code. What the app adds:
-
-- **Following a deployment.** Open a running deployment and the app puts it in a
-  notification: what is being deployed where, and the last line it printed.
-  When it ends the notification says how — *Deployed CountRoster to nakedpi*, or
-  *… failed* with the reason; tap it for the log. The deployment runs on the
-  server; **Stop following** stops the watching, not the deployment. If HostMan
-  goes quiet — updating itself restarts it half way through — the app keeps
-  asking for ten minutes. *Follow deployments in a notification* in the app's
-  settings turns it off.
+- **The server is the real one.** Deployments, health checks and forwards run
+  on the Pi whether or not the app is open; the app is a window on it.
 - **A PIN** set on the server (`HOSTMAN_PIN`) is asked for by the page, as in a
   browser, once per sign-in.
-- **Other sites** — an app's own page, a forwarded port, Claude Code's sign-in —
-  open in the phone's browser. HostMan's own pages stay in the app.
+- **Updating HostMan** from Settings works as in a browser: the page says it is
+  reconnecting while HostMan restarts, and the deployment's notification waits
+  it out.
+
+## Links, files and shells
+
+- **Other sites** — an app's own page, a forwarded port, Claude Code's sign-in,
+  the model library — open in the phone's browser. HostMan's own pages stay in
+  the app.
 - **Uploading** in the file browser opens Android's file picker; pick several
-  files at once.
-- **Shells** are HostMan's own web terminal, as in a browser.
-
-## App settings
-
-Behind ⚙ on the strip above the server's page, HostMan's own *⚙ App settings*
-(Settings, under *This app*), and a long press on the app's icon.
-
-| Setting | What it does |
-|---|---|
-| Run on this phone | On: the native app. Off: the server below. Each keeps its own data. |
-| Server address, Find servers | Which HostMan the thin client opens. |
-| Follow deployments in a notification | See above (the phone app always shows its own deployments). |
+  files at once. Android's picker has no folder mode, so upload a folder's
+  files instead.
+- **Shells** are HostMan's own web terminal, as in a browser; there is no
+  separate SSH client.

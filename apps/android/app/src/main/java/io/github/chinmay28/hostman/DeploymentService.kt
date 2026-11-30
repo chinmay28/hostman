@@ -228,7 +228,7 @@ class DeploymentService : Service() {
         private const val EXTRA_ID = "id"
         private const val EXTRA_TITLE = "title"
 
-        // Clear of the downloads' 100+ and NativeDeployService's 2 000 000+.
+        // Clear of ServerService's 1 and the downloads' 100+.
         private fun progressId(id: Long) = 10_000 + (id % 1_000_000).toInt() * 2
         private fun resultId(id: Long) = progressId(id) + 1
 

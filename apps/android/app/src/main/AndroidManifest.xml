@@ -1,23 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The thin client's server, and the phone app's SSH to its hosts. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The DNS servers of the network the phone is on, for HostMan on the
+         phone (Android has no /etc/resolv.conf for it to read). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Finding HostMan servers on the Wi-Fi: a broadcast whose answers some
          drivers drop unless the app holds a multicast lock. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- A deployment keeps a foreground service and its notification until it
-         ends: followed on a server (DeploymentService), or run from the phone
-         itself (NativeDeployService), whose SSH session it keeps alive. -->
+    <!-- HostMan on the phone runs as a foreground service, so it keeps
+         working while the app is in the background and says so; and a
+         deployment being followed keeps a notification up until it ends. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- allowBackup off: the phone app holds an SSH key that runs commands as
-         root on every host, and has no business in somebody else's backup
-         (it could not be read there anyway: the Keystore key that unwraps it
-         stays on this phone). -->
+    <!-- allowBackup off: HostMan's database holds an SSH private key that runs
+         commands as root on every host, and has no business in somebody
+         else's backup. -->
     <application
         android:name=".HostManApp"
         android:allowBackup="false"
@@ -42,22 +43,6 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
-
-        <!-- Run on this phone: HostMan as a native app (phone/). -->
-        <activity
-            android:name=".phone.NativeActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize" />
-
-        <!-- The launcher shortcut "Switch to server / Switch to phone". -->
-        <activity
-            android:name=".SwitchModeActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:theme="@style/Theme.HostMan.Invisible" />
 
         <activity
             android:name=".SetupActivity"
@@ -86,6 +71,15 @@
             android:noHistory="true"
             android:theme="@style/Theme.HostMan.Invisible" />
 
+        <service
+            android:name=".ServerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the user's own self-hosted host manager server on the device, which the app's interface and other devices on the user's network connect to." />
+        </service>
+
         <!-- Follows a deployment the person started, so it can be watched
              from the notification shade after leaving the app. -->
         <service
@@ -95,16 +89,6 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows the progress of a software deployment the user started on one of their own servers, until it finishes, and how it ended." />
-        </service>
-
-        <!-- Runs a deployment the phone app started, over SSH from the phone. -->
-        <service
-            android:name=".phone.NativeDeployService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs a software deployment the user started on one of their own servers over SSH, keeping the connection open and showing its progress until it finishes." />
         </service>
 
         <provider
