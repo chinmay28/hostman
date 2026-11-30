@@ -1,6 +1,5 @@
 package io.github.chinmay28.hostman
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
@@ -15,16 +14,19 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.chinmay28.hostman.core.AppMode
 import io.github.chinmay28.hostman.core.DiscoveryProtocol
-import io.github.chinmay28.hostman.core.Origin
+import io.github.chinmay28.hostman.core.ModeSwitch
 import kotlin.concurrent.thread
 
 /**
- * The first screen: does HostMan run on another machine, or on this phone?
+ * The first screen, SAND Vault's two cards: connect to a HostMan server, or
+ * run HostMan on this phone (the native app). Continue stays off until one is
+ * chosen. The developer badge sits at the bottom, as it does in the web UI's
+ * header.
  *
- * Only the choice is made here. Everything after it — adding hosts, apps,
- * the PIN screen of a server that has one — is HostMan's own page, which
- * comes next. The developer badge sits at the bottom, as it does in the web
- * UI's header.
+ * With [EXTRA_ADDRESS_ONLY] it is the address screen a switch to a server
+ * opens when none has been named yet: only the server card, and a good
+ * address saves the server mode with it; Back leaves the phone mode as it was
+ * (core/ModeSwitch).
  */
 class SetupActivity : AppCompatActivity() {
     private var mode: AppMode? = null
@@ -63,33 +65,31 @@ class SetupActivity : AppCompatActivity() {
         val store = ConfigStore(this)
         val existing = store.load()
         address.setText(existing.serverAddress)
-
-        val canRunHere = LocalServer.available(this)
-        if (!canRunHere) {
-            phone.isEnabled = false
-            phone.alpha = 0.5f
-            findViewById<android.widget.TextView>(R.id.phone_body).setText(R.string.setup_phone_unavailable)
+        val addressOnly = intent.getBooleanExtra(EXTRA_ADDRESS_ONLY, false)
+        if (addressOnly) {
+            phone.visibility = View.GONE
+            findViewById<android.widget.TextView>(R.id.intro).setText(R.string.setup_intro_address)
         }
 
         remote.setOnClickListener { choose(AppMode.REMOTE) }
-        phone.setOnClickListener { if (canRunHere) choose(AppMode.ON_PHONE) }
+        phone.setOnClickListener { choose(AppMode.ON_PHONE) }
         address.doAfterTextChanged { addressLayout.error = null; refresh() }
         find.setOnClickListener { discover() }
         go.setOnClickListener {
             val m = mode ?: return@setOnClickListener
-            var c = store.load().copy(mode = m)
-            if (m == AppMode.REMOTE) {
-                val o = Origin.parse(address.text.toString()).getOrElse {
+            val c = if (m == AppMode.REMOTE) {
+                ModeSwitch.withAddress(store.load(), address.text.toString()).getOrElse {
                     addressLayout.error = it.message
                     return@setOnClickListener
                 }
-                c = c.copy(serverAddress = o.toString())
+            } else {
+                store.load().copy(mode = AppMode.ON_PHONE)
             }
             store.save(c)
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            ModeSwitcher.open(this, c)
             finish()
         }
-        choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        choose(if (addressOnly) AppMode.REMOTE else existing.mode)
     }
 
     private fun choose(m: AppMode?) {
@@ -139,5 +139,10 @@ class SetupActivity : AppCompatActivity() {
                 setOnClickListener { address.setText(s.origin.toString()) }
             })
         }
+    }
+
+    companion object {
+        /** Only the server's address: a switch to a server that has none yet. */
+        const val EXTRA_ADDRESS_ONLY = "io.github.chinmay28.hostman.ADDRESS_ONLY"
     }
 }

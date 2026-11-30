@@ -8,10 +8,8 @@ class HostManApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_SERVER, getString(R.string.channel_server), NotificationManager.IMPORTANCE_LOW)
-                .apply { setShowBadge(false) },
-        )
+        // The full-stack server's channel, from before the native mode.
+        nm.deleteNotificationChannel("server")
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_DOWNLOADS, getString(R.string.channel_downloads), NotificationManager.IMPORTANCE_LOW),
         )
@@ -27,7 +25,6 @@ class HostManApp : Application() {
     }
 
     companion object {
-        const val CHANNEL_SERVER = "server"
         const val CHANNEL_DOWNLOADS = "downloads"
         const val CHANNEL_DEPLOYING = "deploying"
         const val CHANNEL_DEPLOYED = "deployed"

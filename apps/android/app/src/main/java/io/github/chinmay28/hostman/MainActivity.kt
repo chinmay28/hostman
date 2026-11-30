@@ -41,12 +41,12 @@ import io.github.chinmay28.hostman.core.AppMode
 import io.github.chinmay28.hostman.core.Navigation
 import io.github.chinmay28.hostman.core.NavigationPolicy
 import io.github.chinmay28.hostman.core.Origin
-import io.github.chinmay28.hostman.core.ServerState
-import kotlin.concurrent.thread
+import io.github.chinmay28.hostman.core.ModeSwitch
 
 /**
- * The app: HostMan's own web interface, in a web view, from whichever
- * server the settings name — another machine's, or the one on this phone.
+ * The launcher's activity, and the thin client: HostMan's own web interface,
+ * in a web view, from the server the settings name. With "Run on this phone"
+ * chosen it hands straight over to the native app (phone/NativeActivity).
  *
  * Everything HostMan does in a browser it does here, because it is the same
  * page: hosts, deployments and their logs, shells, services, files, port
@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusProgress: ProgressBar
     private lateinit var statusButtons: LinearLayout
     private lateinit var fullscreen: FrameLayout
+    private lateinit var modeBar: View
 
     private var bridge: PageBridge? = null
     private var unobserve: (() -> Unit)? = null
@@ -78,9 +79,6 @@ class MainActivity : AppCompatActivity() {
 
     /** A deployment page to open instead of the front page: a notification was tapped. */
     private var pendingDeployment: Long = 0
-
-    /** Whether the server on the phone has been down since the page was last signed in. */
-    private var serverWasDown = true
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val cb = pendingFiles ?: return@registerForActivityResult
@@ -108,6 +106,12 @@ class MainActivity : AppCompatActivity() {
             finish()
             return
         }
+        if (config.mode == AppMode.ON_PHONE) {
+            ModeSwitcher.open(this, config)
+            finish()
+            return
+        }
+        ModeSwitcher.refreshShortcut(this, config)
 
         setContentView(R.layout.activity_main)
         web = findViewById(R.id.web)
@@ -119,6 +123,14 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        // Where HostMan is, always on screen, and the one-tap way to the other mode.
+        modeBar = findViewById(R.id.mode_bar)
+        findViewById<TextView>(R.id.mode_where).text = ModeSwitch.where(config)
+        findViewById<TextView>(R.id.mode_switch).apply {
+            text = ModeSwitch.switchLabel(config)
+            setOnClickListener { ModeSwitcher.toggle(this@MainActivity) }
+        }
+        findViewById<View>(R.id.mode_settings).setOnClickListener { openSettings() }
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -144,11 +156,7 @@ class MainActivity : AppCompatActivity() {
         }
         origin = o
         setUpWebView(o)
-
-        when (config.mode) {
-            AppMode.ON_PHONE -> startOnPhone()
-            else -> load()
-        }
+        load()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -166,13 +174,14 @@ class MainActivity : AppCompatActivity() {
         val now = store.load()
         if (now == config) return
         // Back from settings with something changed.
-        val before = config
         config = now
         when {
-            now.mode == AppMode.REMOTE && before.mode == AppMode.ON_PHONE -> LocalServer.stop(this)
-            now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
+            now.mode == AppMode.ON_PHONE -> {
+                ModeSwitcher.open(this, now)
+                finish()
+            }
+            now.origin().getOrNull() != origin -> recreate()
         }
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate()
     }
 
     override fun onDestroy() {
@@ -182,85 +191,10 @@ class MainActivity : AppCompatActivity() {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
         }
-        // Leaving the app (not turning the phone): the server goes too,
-        // unless it was asked to keep running.
-        if (isFinishing && ::config.isInitialized && config.mode == AppMode.ON_PHONE && !store.load().keepRunning) {
-            LocalServer.stop(this)
-        }
         super.onDestroy()
     }
 
-    // --- HostMan on this phone ---
-
-    private fun startOnPhone() {
-        if (!LocalServer.available(this)) {
-            showProblem(getString(R.string.setup_phone_unavailable), null, retry = false)
-            return
-        }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        showWaiting(getString(R.string.starting_server))
-        unobserve = LocalServer.observe { s -> runOnUiThread { onServerState(s) } }
-        LocalServer.start(this)
-    }
-
-    private fun onServerState(s: ServerState) {
-        if (isFinishing || isDestroyed) return
-        when (s) {
-            // A server that has (re)started has forgotten every session, the
-            // web view's included: sign in again and reload the page.
-            is ServerState.Running -> if (serverWasDown) {
-                serverWasDown = false
-                signInThenLoad()
-            } else {
-                hideStatus()
-            }
-            is ServerState.Starting -> {
-                serverWasDown = true
-                if (!loaded) showWaiting(getString(R.string.starting_server))
-            }
-            is ServerState.Restarting -> {
-                serverWasDown = true
-                showWaiting(getString(R.string.restarting_server))
-            }
-            is ServerState.Failed -> {
-                serverWasDown = true
-                showProblem(getString(R.string.server_failed), s.logTail.takeLast(3_000), retry = true)
-            }
-            is ServerState.Stopped -> serverWasDown = true
-        }
-    }
-
-    private fun retry() {
-        when {
-            config.mode == AppMode.ON_PHONE && LocalServer.state !is ServerState.Running -> {
-                showWaiting(getString(R.string.starting_server))
-                LocalServer.restart(this)
-            }
-            config.mode == AppMode.ON_PHONE -> signInThenLoad()
-            else -> load()
-        }
-    }
-
-    /**
-     * HostMan on the phone runs behind a PIN only the app may know: sign the
-     * web view in before showing the page (see core/SessionLogin).
-     */
-    private fun signInThenLoad() {
-        val o = origin ?: return
-        showWaiting(getString(R.string.signing_in))
-        val pin = store.serverPin()
-        thread(name = "hostman-sign-in") {
-            val ok = WebSession.ensure(o, pin)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (ok) load() else showProblem(getString(R.string.sign_in_failed), null, retry = true)
-            }
-        }
-    }
+    private fun retry() = load()
 
     /**
      * The page asked to follow deployment [id] in a notification. Asks for
@@ -390,6 +324,7 @@ class MainActivity : AppCompatActivity() {
                 customViewCallback = callback
                 fullscreen.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 fullscreen.visibility = View.VISIBLE
+                modeBar.visibility = View.GONE
                 WindowInsetsControllerCompat(window, window.decorView).apply {
                     hide(WindowInsetsCompat.Type.systemBars())
                     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -480,6 +415,7 @@ class MainActivity : AppCompatActivity() {
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
+        modeBar.visibility = View.VISIBLE
         WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
         WindowCompat.setDecorFitsSystemWindows(window, false)
     }
