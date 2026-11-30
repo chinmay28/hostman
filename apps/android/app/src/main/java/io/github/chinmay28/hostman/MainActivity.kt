@@ -38,10 +38,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.chinmay28.hostman.core.AcceptTypes
 import io.github.chinmay28.hostman.core.AppConfig
 import io.github.chinmay28.hostman.core.AppMode
+import io.github.chinmay28.hostman.core.ModeSwitch
 import io.github.chinmay28.hostman.core.Navigation
 import io.github.chinmay28.hostman.core.NavigationPolicy
 import io.github.chinmay28.hostman.core.Origin
 import io.github.chinmay28.hostman.core.ServerState
+import io.github.chinmay28.hostman.core.SwitchAction
 import kotlin.concurrent.thread
 
 /**
@@ -68,6 +70,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusProgress: ProgressBar
     private lateinit var statusButtons: LinearLayout
     private lateinit var fullscreen: FrameLayout
+    private lateinit var modeHere: TextView
+    private lateinit var modeSwitch: View
 
     private var bridge: PageBridge? = null
     private var unobserve: (() -> Unit)? = null
@@ -109,6 +113,29 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        // Launched by the "Switch to …" shortcut: switch before anything is
+        // opened, so the app comes up in the mode it was asked for. Done
+        // once — a recreate keeps the intent.
+        val asked = requestedSwitch(intent)
+        if (asked != null) {
+            setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
+            ModeShortcuts.used(this)
+        }
+        var askAddress = false
+        if (asked != null && savedInstanceState == null) {
+            when (val a = ModeSwitch.switchTo(asked, config, LocalServer.available(this))) {
+                is SwitchAction.Go -> {
+                    val before = config
+                    config = config.copy(mode = a.to)
+                    store.save(config)
+                    if (before.mode == AppMode.ON_PHONE) LocalServer.stop(this)
+                }
+                SwitchAction.AskAddress -> askAddress = true
+                SwitchAction.Unavailable -> Toast.makeText(this, R.string.setup_phone_unavailable, Toast.LENGTH_LONG).show()
+                SwitchAction.Stay -> Unit
+            }
+        }
+
         setContentView(R.layout.activity_main)
         web = findViewById(R.id.web)
         statusPanel = findViewById(R.id.status)
@@ -117,6 +144,13 @@ class MainActivity : AppCompatActivity() {
         statusProgress = findViewById(R.id.status_progress)
         statusButtons = findViewById(R.id.status_buttons)
         fullscreen = findViewById(R.id.fullscreen)
+        modeHere = findViewById(R.id.mode_here)
+        modeSwitch = findViewById(R.id.mode_switch)
+        modeSwitch.setOnClickListener { switchTo(ModeSwitch.other(config.mode)) }
+        showStrip()
+        // A server was asked for, with none remembered: this mode carries on
+        // underneath the address screen, and is still here on Back.
+        if (askAddress) askAddress()
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
 
@@ -153,6 +187,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        requestedSwitch(intent)?.let {
+            ModeShortcuts.used(this)
+            switchTo(it)
+            return
+        }
         val id = intent.getLongExtra(EXTRA_DEPLOYMENT, 0)
         val o = origin
         if (id > 0 && o != null && ::web.isInitialized) {
@@ -163,16 +202,66 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!::config.isInitialized || !config.configured) return
+        // Back from settings, or from asking for an address, with something changed.
         val now = store.load()
-        if (now == config) return
-        // Back from settings with something changed.
+        if (now != config) adopt(now)
+    }
+
+    /**
+     * Takes up the saved settings [now]: stops, restarts or starts the
+     * server on the phone as the change needs, and reopens on the new origin.
+     * Settings, the strip and the shortcut all arrive here.
+     */
+    private fun adopt(now: AppConfig) {
         val before = config
         config = now
         when {
             now.mode == AppMode.REMOTE && before.mode == AppMode.ON_PHONE -> LocalServer.stop(this)
             now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
         }
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate()
+        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate() else showStrip()
+    }
+
+    // --- switching modes ---
+
+    private fun requestedSwitch(i: Intent?): AppMode? =
+        if (i?.action == ACTION_SWITCH) i.getStringExtra(EXTRA_TARGET)?.let { t -> AppMode.entries.firstOrNull { it.name == t } } else null
+
+    /**
+     * One tap to the other mode (the strip, or the shortcut while the app is
+     * open). Only the mode is saved; each mode's own settings and data stay
+     * where they are, so switching back finds them as they were.
+     */
+    private fun switchTo(target: AppMode) {
+        val now = store.load()
+        when (ModeSwitch.switchTo(target, now, LocalServer.available(this))) {
+            is SwitchAction.Go -> {
+                val next = now.copy(mode = target)
+                store.save(next)
+                adopt(next)
+            }
+            SwitchAction.AskAddress -> askAddress()
+            SwitchAction.Unavailable -> Toast.makeText(this, R.string.setup_phone_unavailable, Toast.LENGTH_LONG).show()
+            SwitchAction.Stay -> Unit
+        }
+    }
+
+    /**
+     * A server, but no address remembered: the first screen, on "Connect to
+     * a server". Continue there saves it and lands here on the server; Back
+     * returns to this mode untouched, since nothing was saved.
+     */
+    private fun askAddress() {
+        startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_MODE, AppMode.REMOTE.name))
+    }
+
+    /** The strip above the page: where it comes from, and Switch when there is somewhere to go. */
+    private fun showStrip() {
+        val canRunHere = LocalServer.available(this)
+        modeHere.text = ModeShortcuts.here(this, config)
+        modeSwitch.visibility = if (ModeSwitch.offered(config, canRunHere)) View.VISIBLE else View.GONE
+        modeSwitch.contentDescription = ModeShortcuts.there(this, config)
+        ModeShortcuts.update(this, config, canRunHere)
     }
 
     override fun onDestroy() {
@@ -491,6 +580,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         /** A deployment id: open its page (DeploymentService's notifications). */
         const val EXTRA_DEPLOYMENT = "io.github.chinmay28.hostman.DEPLOYMENT"
+
+        /** Switch to the mode named by [EXTRA_TARGET] (an [AppMode] name): the launcher shortcut. */
+        const val ACTION_SWITCH = "io.github.chinmay28.hostman.SWITCH_MODE"
+        const val EXTRA_TARGET = "io.github.chinmay28.hostman.TARGET_MODE"
     }
 
     // --- the panel in front of the page ---
