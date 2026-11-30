@@ -1,10 +1,11 @@
 name: HostMan (Android app)
 
 # Builds the phone app and runs its tests whenever it changes, or anything it
-# packages does: in full-stack mode the APK carries the hostman server itself,
-# built from server/ with the PWA from apps/web embedded, so a change to
-# either is a change to the app. The page bridge's contract with the web
-# client is tested by the web client's own suite (src/lib/bridge.test.ts).
+# is held to does: the native phone mode runs the server's own scripts and
+# ports its decisions, and :core's tests read server/ to prove they still
+# agree, so a change there is a change to the app. The page bridge's contract
+# with the web client is tested by the web client's own suite
+# (src/lib/bridge.test.ts).
 
 on:
   pull_request:
@@ -43,10 +44,6 @@ jobs:
         with:
           go-version-file: server/go.mod
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -54,18 +51,18 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # The Go side the app depends on: DNS (and .local over mDNS) and the
-      # zone the app hands the server on a phone, and the network search.
-      - name: hostenv and discovery tests
+      # The Go side the thin client depends on: the network search.
+      - name: discovery tests
         working-directory: server
-        run: go test -count=1 ./internal/hostenv/ ./internal/discovery/
+        run: go test -count=1 ./internal/discovery/
 
       # The launcher and app icons are cut from the logo; a stale copy fails.
       - name: Icons match the logo
         working-directory: tools/icongen
         run: go test ./...
 
-      # Everything the app decides, as plain JVM tests.
+      # Everything the app decides, as plain JVM tests — including the phone's
+      # SSH against the runner's own sshd, where it has one.
       - name: Unit tests
         run: ./gradlew --no-daemon :core:test
 
@@ -76,14 +73,14 @@ jobs:
       - name: Build
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      # An APK without the server builds fine and then has no full-stack
-      # mode at all, so its absence fails the build.
-      - name: Check the server is in the APK
+      # The native mode replaced the server on the phone: none may come back,
+      # and the thin client's page bridge must still be there.
+      - name: Check the APK
         run: |
           apk=$(ls app/build/outputs/apk/release/*.apk)
-          unzip -l "$apk" | grep -q "lib/arm64-v8a/libhostman.so" || { echo "no libhostman.so for arm64-v8a in $apk" >&2; exit 1; }
+          if unzip -l "$apk" | grep -q "libhostman.so"; then echo "a server binary crept back into $apk" >&2; exit 1; fi
           unzip -l "$apk" | grep -q "assets/hostman-bridge.js" || { echo "no page bridge in $apk" >&2; exit 1; }
-          echo "libhostman.so and the page bridge are present"
+          echo "no server, and the page bridge is present"
 
       - uses: actions/upload-artifact@v4
         with:

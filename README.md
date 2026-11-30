@@ -42,9 +42,10 @@ curl -fsSL https://raw.githubusercontent.com/chinmay28/hostman/main/scripts/quic
 
 ## On a phone
 
-**HostMan for Android** opens your HostMan on a phone, or runs the whole of it
-on the phone with no other machine at all, and keeps a deployment reporting in
-a notification after you leave the app. Install
+**HostMan for Android** opens your HostMan on a phone, or is HostMan itself, as
+a native app with its own hosts, apps and SSH key and no other machine at all —
+one tap switches between the two — and keeps a deployment reporting in a
+notification after you leave the app. Install
 [`hostman.apk`](https://github.com/chinmay28/hostman/releases/latest/download/hostman.apk)
 from the latest release; [docs/android.md](docs/android.md) has the rest, and
 [apps/android/README.md](apps/android/README.md) how it is built.
@@ -858,8 +859,8 @@ card says what it will do next and what it last did, with the reason where it
 could not. Three things to know about it:
 
 - **The times are on HostMan's clock**, not the host's and not your phone's;
-  the form says what that clock reads. On the Android app's own server that is
-  the phone's zone (`HOSTMAN_TZ`).
+  the form says what that clock reads (`HOSTMAN_TZ` sets it where the machine
+  has no zone of its own).
 - **Each time is taken on its own day.** "23:00 and 07:00 on weekdays" sleeps
   the host on those five nights and wakes it on those five mornings, so it
   sleeps from Friday night to Monday morning.
@@ -1072,7 +1073,7 @@ Server flags:
 | `-self-ref`  | `HOSTMAN_REF`  | `main`             | default ref for a self-update |
 | `-discovery-port` | `HOSTMAN_DISCOVERY_PORT` | `8900` | UDP port that answers the Android app's **Find on this network**; `0` turns it off |
 | `-name`      | `HOSTMAN_NAME` | _(the hostname)_   | what that search lists this server as |
-| `-managed-by` | `HOSTMAN_MANAGED_BY` | _(empty)_  | what installs and updates HostMan instead of itself; set, there is no home host and no self-update (the Android app's full stack) |
+| `-managed-by` | `HOSTMAN_MANAGED_BY` | _(empty)_  | what installs and updates HostMan instead of itself; set, there is no home host and no self-update (an install managed by something else) |
 | `-forward-bind` | `HOSTMAN_FORWARD_BIND` | _(every interface)_ | address apps' port forwards listen on |
 
 Three more variables exist for a host that lacks what Linux normally provides,
@@ -1080,8 +1081,9 @@ and do nothing when unset ([`internal/hostenv`](server/internal/hostenv)):
 `HOSTMAN_DNS_FILE` (a file of DNS servers, re-read when it changes),
 `HOSTMAN_DNS` (servers named outright) and `HOSTMAN_TZ` (an IANA zone for
 `time.Local`). With either DNS variable set, names under `.local` are asked of
-multicast DNS. The Android app sets all three; see
-[docs/android.md](docs/android.md).
+multicast DNS. They were made for the Android app's full-stack mode, which ran
+this server on a phone; the app is native on the phone now and sets none of
+them, and they stay for any host in the same position.
 
 The installer sets `HOSTMAN_SELF_USER` to whoever ran it, since the service
 account is a `nologin` user and cannot be SSHed to.
@@ -1250,7 +1252,7 @@ server/
                      the event log, permission questions, model and mode changes
   internal/selfhost/ recognising this machine, and the app that updates it
   internal/hostenv/  DNS (and .local over mDNS) and the zone on a host without
-                     them — the Android app's phone
+                     them
   internal/discovery/ the UDP answer to the Android app's network search
   internal/deploy/   command rendering, the deployment runner, health checks
   internal/forward/  apps' port forwards: a port here relayed over SSH to the app

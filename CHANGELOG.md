@@ -14,6 +14,36 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### HostMan for Android
+
+- **Run on this phone is a native app now.** Choosing *Run on this phone* on
+  the first screen — SAND Vault's two cards, *Connect to a server* and *Run on
+  this phone* — opens HostMan as an Android app of its own: Overview, Hosts,
+  Apps and Settings as on the web, with its own database and its own SSH key,
+  reaching your hosts over SSH from the phone. Add a host by address (with its
+  password once to set up access), see its status and metrics, add apps by
+  their install command, deploy, redeploy and uninstall with the log streaming
+  live and a notification that follows the deployment after you leave the app,
+  check health, manage a host's services (start, stop, restart, reload, boot,
+  logs), and reboot, shut down, sleep or wake a host. The rules are the
+  server's own, ported and tested against it, and the scripts it runs are the
+  server's, byte for byte. Not in the phone app yet: port forwards, shell,
+  files, cron, boot history, sleep schedules, torrents, VirtualBox, Ollama,
+  Claude Code; the server has all of them.
+- **The server no longer runs on the phone.** The full-stack mode's Go server,
+  its supervisor, DNS watcher and PIN are gone from the APK, which needs no Go
+  or Node to build and runs on any processor. Upgrading brings that server's
+  hosts, apps, installations and SSH key into the native app, once.
+- **Switching is one tap, and loses nothing.** A strip above the server's page
+  says which server you are on and switches to the phone; the native app's
+  header says *On this phone* and switches to the server; the home-screen icon's
+  long press offers *Switch to server* / *Switch to phone*. Each mode keeps its
+  own data. With no server set yet, switching asks for its address, and Back
+  stays on the phone.
+- **Move your hosts and apps between phone and server.** Export to and import
+  from a JSON file in the server's own API shapes, or import from and copy to a
+  HostMan server directly (with its PIN if it has one).
+
 ### Installing and updating
 
 - **Updating an older install no longer fails on its database.** The sleep and
