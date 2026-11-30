@@ -10,6 +10,8 @@ server/internal/web/dist/
 
 # Runtime data (SQLite database holds the SSH private key — never commit it)
 data/
+# ...but the Android app's Room code is source, not runtime data.
+!apps/android/app/src/main/java/io/github/chinmay28/hostman/phone/data/
 *.db
 *.db-wal
 *.db-shm
