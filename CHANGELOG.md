@@ -12,7 +12,15 @@ has a `## <version>` heading naming that commit's own version exactly. A push to
 yet released sits under `## Unreleased`, which never matches a version — rename
 it to the version when cutting the release.
 
-## Unreleased
+## v2026.11.95
+
+### Android app
+
+- **Switch between a server and the phone in one tap.** A line above the page
+  says which HostMan it is — *On this phone* or the server's name — with a
+  **Switch** to the other, and a long press on the icon offers *Switch to …*
+  beside Settings. Nothing is moved or deleted: each mode keeps its address,
+  or its hosts and key, for when you switch back.
 
 ### Installing and updating
 

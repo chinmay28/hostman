@@ -38,6 +38,18 @@ Thin client and full stack differ in the origin the web view opens: the
 configured server, or `http://127.0.0.1:<port>`. Everything else is the same
 code keyed on that origin.
 
+**Switching is one tap.** A one-line native strip above the web view (never
+over it) names the origin — "On this phone" or the server's host — with a
+Switch to the other mode, and a dynamic launcher shortcut ("Switch to this
+phone" / "Switch to nakedpi.local", `ModeShortcuts`) sits beside the static
+Settings one. `core/ModeSwitch` decides what a tap does from each state (go,
+stay for a shortcut naming the current mode, ask for an address, refuse the
+phone where `libhostman.so` is missing) and what both are labelled. Only the
+mode is saved, then `MainActivity.adopt` does what coming back from Settings
+always did: stop the phone's server when leaving it, start it when arriving.
+With no address remembered, the switch opens `SetupActivity` on the server
+card and saves nothing until Continue, so Back leaves the phone mode as it was.
+
 ## The server on the phone
 
 **The binary.** Full stack runs the real `hostman`, built by the app's Gradle
@@ -148,7 +160,7 @@ apps/android/
 │           StaleServers), Health, SessionLogin, DeploymentWatch, Bridge,
 │           Transfers, FileNames, AcceptTypes, DiscoveryProtocol, DevFlashCurve
 └── app/    the Android shell around it:
-            MainActivity, PageBridge + assets/hostman-bridge.js, WebSession,
+            MainActivity, ModeShortcuts, PageBridge + assets/hostman-bridge.js, WebSession,
             ServerService + LocalServer + DnsWatcher, DeploymentService,
             Downloads, Sharing, SaveToDownloadsActivity, SetupActivity,
             SettingsActivity, DevFlash, LanDiscovery, ConfigStore

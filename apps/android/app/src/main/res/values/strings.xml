@@ -35,6 +35,17 @@
     <string name="retry">Retry</string>
     <string name="open_settings">App settings</string>
 
+    <!-- Switching modes: the strip above the page and the launcher shortcut -->
+    <string name="mode_here_phone">On this phone</string>
+    <string name="mode_here_server">On %1$s</string>
+    <string name="mode_here_none">No server chosen</string>
+    <string name="mode_switch">Switch</string>
+    <string name="mode_switch_to_phone">Switch to this phone</string>
+    <string name="mode_switch_to_server">Switch to %1$s</string>
+    <string name="mode_switch_to_no_server">Switch to a server</string>
+    <string name="mode_shortcut_phone">This phone</string>
+    <string name="mode_shortcut_server">Server</string>
+
     <!-- Files -->
     <string name="saved_to_downloads">Saved %1$s to Downloads</string>
     <string name="save_failed">Could not save %1$s: %2$s</string>

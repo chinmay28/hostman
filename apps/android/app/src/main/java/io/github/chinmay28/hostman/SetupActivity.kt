@@ -89,7 +89,16 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
             finish()
         }
-        choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        // Opened by a switch to a server that has no address yet: that
+        // card, ready to type into. Nothing is saved until Continue.
+        val asked = intent.getStringExtra(EXTRA_MODE)?.let { m -> AppMode.entries.firstOrNull { it.name == m } }
+        choose(asked ?: existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        if (asked == AppMode.REMOTE) address.requestFocus()
+    }
+
+    companion object {
+        /** An [AppMode] name to start on, rather than the saved mode. */
+        const val EXTRA_MODE = "io.github.chinmay28.hostman.SETUP_MODE"
     }
 
     private fun choose(m: AppMode?) {

@@ -1,7 +1,8 @@
 # HostMan on Android
 
 The HostMan app puts HostMan on an Android phone. It works one of two ways, and
-you can switch between them at any time in the app's settings:
+you can switch between them at any time in one tap (see
+[Switching](#switching)):
 
 | Mode | What runs where | Use it when |
 |---|---|---|
@@ -64,6 +65,20 @@ through — the app keeps asking for ten minutes before it gives up. Turn the
 notifications off with *Follow deployments in a notification* in the app's
 settings.
 
+## Switching
+
+A thin line above the page always says where it comes from — **On this
+phone**, or **On nakedpi.local** — and its **Switch** goes to the other mode.
+A long press on the app's icon offers the same as **Switch to this phone** or
+**Switch to nakedpi.local**, beside **Settings**. On a phone that cannot run
+HostMan itself the line has no Switch and the icon no shortcut.
+
+Each mode keeps what it had: switching to a server stops HostMan on the phone
+but deletes nothing, and switching back starts it again with its hosts and key
+as you left them; the server's address is remembered while you are on the
+phone. If no server has been chosen yet, Switch opens the address screen —
+type one or **Find on this network** — and Back leaves you on the phone.
+
 ## Settings
 
 The app's settings are behind **⚙ App settings** in HostMan's own Settings tab
@@ -82,8 +97,8 @@ whatever the server offers.
 | Server log, Restart, Stop | full stack | What HostMan on the phone has said lately, and control over it. |
 | Follow deployments in a notification | both | See above. |
 
-Switching to a thin client stops HostMan on the phone but deletes nothing:
-switching back finds its hosts as you left them.
+Switching here does the same as the line above the page (see
+[Switching](#switching)).
 
 ## Full stack: what to know
 
