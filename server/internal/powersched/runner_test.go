@@ -276,3 +276,65 @@ func TestScheduleSurvivesBeingStored(t *testing.T) {
 		t.Error("stored for the wrong host")
 	}
 }
+
+// A suspend can be accepted and then fail in the kernel. The host is looked at
+// again, and one that is still answering has its record corrected.
+func TestRunnerNoticesASleepThatDidNotTake(t *testing.T) {
+	f := newFixture(t)
+	id := f.host("tower", true, store.HostFacts{})
+
+	f.tick("2026-11-23 22:59")
+	f.tick("2026-11-23 23:00")
+	if got := f.last(id); got.LastAction != "sleep" || got.LastError != "" {
+		t.Fatalf("at first: %+v, want a clean sleep", got)
+	}
+	// Too soon to judge: the host is given time to go.
+	f.tick("2026-11-23 23:02")
+	if got := f.last(id); got.LastError != "" {
+		t.Fatalf("judged after two minutes: %q", got.LastError)
+	}
+	f.tick("2026-11-23 23:03")
+	got := f.last(id)
+	if got.LastAction != "sleep" || !strings.Contains(got.LastError, "did not go to sleep") ||
+		!got.LastAt.Equal(at(t, time.UTC, "2026-11-23 23:00")) {
+		t.Errorf("after three minutes: %+v, want the 23:00 sleep marked as not having taken", got)
+	}
+	if did := f.actor.take(); !reflect.DeepEqual(did, []string{"sleep tower"}) {
+		t.Errorf("did %v, want the one sleep and no second try", did)
+	}
+}
+
+// The ordinary case: it went, it is not answering, and nothing is changed.
+func TestRunnerLeavesASleepThatTookAlone(t *testing.T) {
+	f := newFixture(t)
+	id := f.host("tower", true, store.HostFacts{})
+
+	f.tick("2026-11-23 22:59")
+	f.tick("2026-11-23 23:00")
+	if err := f.db.MarkHostSentDown(context.Background(), id, "put to sleep from HostMan"); err != nil {
+		t.Fatal(err)
+	}
+	f.tick("2026-11-23 23:03")
+	f.tick("2026-11-23 23:10")
+	if got := f.last(id); got.LastAction != "sleep" || got.LastError != "" {
+		t.Errorf("recorded %+v, want the clean sleep left as it was", got)
+	}
+}
+
+// A schedule changed in the meantime has a clean record, and the old sleep's
+// outcome is not written onto it.
+func TestRunnerDoesNotJudgeAScheduleThatWasChangedSince(t *testing.T) {
+	f := newFixture(t)
+	id := f.host("tower", true, store.HostFacts{})
+
+	f.tick("2026-11-23 22:59")
+	f.tick("2026-11-23 23:00")
+	other := Schedule{SleepAt: Clock{1, 0}, WakeAt: Clock{7, 0}, Days: EveryDay}
+	if err := f.db.SetPowerSchedule(context.Background(), other.ToStore(id)); err != nil {
+		t.Fatal(err)
+	}
+	f.tick("2026-11-23 23:03")
+	if got := f.last(id); got.LastAction != "" || got.LastError != "" {
+		t.Errorf("recorded %+v on the new schedule, want nothing", got)
+	}
+}

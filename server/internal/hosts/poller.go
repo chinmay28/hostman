@@ -31,6 +31,8 @@ type Poller struct {
 	lastPoll map[int64]time.Time
 	watched  map[int64]time.Time
 	inFlight map[int64]bool
+	// held is until when each host is to be left alone; see Hold.
+	held map[int64]time.Time
 }
 
 // NewPoller creates a poller; call Run to start it.
@@ -42,6 +44,7 @@ func NewPoller(svc *Service, db *store.DB, log *slog.Logger) *Poller {
 		lastPoll: map[int64]time.Time{},
 		watched:  map[int64]time.Time{},
 		inFlight: map[int64]bool{},
+		held:     map[int64]time.Time{},
 	}
 }
 
@@ -50,6 +53,41 @@ func (p *Poller) Watch(hostID int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.watched[hostID] = time.Now()
+}
+
+// Hold leaves a host alone for a while: no poll of it starts until d has
+// passed or Release is called. It is for a host that has just been told to
+// sleep, shut down or reboot.
+//
+// The probe is not a bystander to a suspend. It runs df, df asks every mounted
+// filesystem how full it is, and where one of them is a FUSE mount — an NTFS
+// disk, most often — whose own process the kernel has already frozen, that df
+// waits for an answer that cannot come and cannot itself be frozen. The kernel
+// then gives the suspend up. So the machine HostMan asked to sleep was being
+// kept awake by HostMan asking how it was.
+//
+// A later Hold replaces an earlier one. A poll already under way is not
+// stopped; it started before the host was asked to go.
+func (p *Poller) Hold(hostID int64, d time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.held[hostID] = time.Now().Add(d)
+}
+
+// Release ends a Hold early, for when the host is wanted back: there is no
+// point waiting out the quiet after sending it a wake packet.
+func (p *Poller) Release(hostID int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.held, hostID)
+}
+
+// Held reports whether a host is being left alone right now.
+func (p *Poller) Held(hostID int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	until, ok := p.held[hostID]
+	return ok && time.Now().Before(until)
 }
 
 // Run polls until ctx is cancelled.
@@ -99,6 +137,12 @@ func (p *Poller) claim(hostID int64) bool {
 	defer p.mu.Unlock()
 	if p.inFlight[hostID] {
 		return false
+	}
+	if until, ok := p.held[hostID]; ok {
+		if time.Now().Before(until) {
+			return false
+		}
+		delete(p.held, hostID)
 	}
 	interval := idleInterval
 	if seen, ok := p.watched[hostID]; ok {

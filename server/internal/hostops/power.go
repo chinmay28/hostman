@@ -40,6 +40,10 @@ func ParsePowerAction(s string) (PowerAction, bool) {
 // offer sleep at all; the check here is the one that counts.
 const PowerStateFile = "/sys/power/state"
 
+// systemdRunDir exists exactly where systemd is the running init, which is how
+// systemd's own tools decide the same question.
+const systemdRunDir = "/run/systemd/system"
+
 // Exit statuses of powerScript that mean something other than "it failed".
 const (
 	powerExitNeedsRoot = 2
@@ -53,11 +57,19 @@ const (
 // so the command that takes the machine down must outlive the session it was
 // asked from — the same reason a self-update runs detached.
 //
-// $1 is the action and $2 the kernel's list of sleep states. A machine that
-// cannot sleep is told so before anything is scheduled, and before root is
-// asked for, since no amount of root would change the answer.
+// $1 is the action, $2 the kernel's list of sleep states and $3 the directory
+// that exists where systemd is running. A machine that cannot sleep is told so
+// before anything is scheduled, and before root is asked for, since no amount
+// of root would change the answer.
 //
 // systemd first, then the older commands, so this works on a host without it.
+// For a reboot or a shutdown the older commands are also what is tried when
+// systemd's fails, because a machine that was told to go should go. Sleep is
+// the opposite: it is asked for one way only, the best the host has, and a
+// suspend that fails is left failed. Systemd runs the drivers' own preparation
+// around a suspend — NVIDIA's most of all — and writing to the kernel behind
+// its back after it has just given up suspends the machine without any of it,
+// which has left a graphics driver deadlocked until the next reboot.
 const powerScript = `set -u
 case "${1:-}" in
   reboot) c='systemctl reboot || shutdown -r now || reboot' ;;
@@ -67,7 +79,10 @@ case "${1:-}" in
       *" mem "*) ;;
       *) printf 'this machine has no sleep state to enter\n' >&2; exit 3 ;;
     esac
-    c="systemctl suspend || pm-suspend || echo mem > $2" ;;
+    if [ -d "${3:-}" ] && command -v systemctl >/dev/null 2>&1; then c='systemctl suspend'
+    elif command -v pm-suspend >/dev/null 2>&1; then c='pm-suspend'
+    else c="echo mem > $2"
+    fi ;;
   *) printf 'unknown power action\n' >&2; exit 64 ;;
 esac
 [ "$(id -u)" = 0 ] || { printf 'this needs root\n' >&2; exit 2; }
@@ -142,7 +157,7 @@ func (s *Service) Power(ctx context.Context, h *store.Host, action PowerAction) 
 	if action != PowerReboot {
 		wakeArmed, _ = s.ArmWake(ctx, h)
 	}
-	res, err := s.run(ctx, h, elevate(powerScript, string(action), PowerStateFile), "")
+	res, err := s.run(ctx, h, elevate(powerScript, string(action), PowerStateFile, systemdRunDir), "")
 	if err != nil {
 		return false, err
 	}

@@ -99,14 +99,37 @@ func (s *Server) handleHostPower(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := opContext(r)
 	defer cancel()
 
-	wakeArmed, err := s.Ops.Power(ctx, h, action)
+	wakeArmed, notice, err := s.powerHost(ctx, h, action)
 	if err != nil {
 		s.writeOpError(w, err, string(action)+" host")
 		return
 	}
-	s.Log.Info("api: host power", "host", h.Name, "action", string(action))
+	writeJSON(w, http.StatusOK, powerResult{Status: notice, WakeArmed: wakeArmed})
+}
 
-	writeJSON(w, http.StatusOK, powerResult{Status: s.hostSentDown(r.Context(), h, action), WakeArmed: wakeArmed})
+// powerQuiet is how long a host is left unpolled after it is told to sleep,
+// shut down or reboot (hosts.Poller.Hold says why). It has to outlast the going
+// itself: a few seconds' delay, then whatever the machine does first — on one
+// with an NVIDIA card, twenty seconds of saving the card's memory before the
+// kernel freezes anything.
+const powerQuiet = 90 * time.Second
+
+// powerHost is the whole of sending a host down, for the button and for a
+// schedule alike: the poller is called off, the host is asked, and once it has
+// agreed it is recorded as gone. It returns whether wake-on-LAN was left on
+// and the notice the host now carries.
+func (s *Server) powerHost(ctx context.Context, h *store.Host, action hostops.PowerAction) (wakeArmed bool, notice string, err error) {
+	// Before asking, so that no poll starts in the seconds between the host
+	// agreeing and the host going.
+	s.Poller.Hold(h.ID, powerQuiet)
+	wakeArmed, err = s.Ops.Power(ctx, h, action)
+	if err != nil {
+		s.Poller.Release(h.ID)
+		return false, "", err
+	}
+	s.Log.Info("api: host power", "host", h.Name, "action", string(action))
+	// The host has agreed to go, whatever has become of ctx since.
+	return wakeArmed, s.hostSentDown(context.WithoutCancel(ctx), h, action), nil
 }
 
 // hostSentDown records that a host accepted a power action, and returns the
@@ -223,6 +246,8 @@ func (s *Server) wakeHost(ctx context.Context, h *store.Host) (net.HardwareAddr,
 	if err := s.waker().Wake(ctx, mac); err != nil {
 		return nil, err
 	}
+	// It is wanted back, so the quiet it was given to go down in is over.
+	s.Poller.Release(h.ID)
 	return mac, nil
 }
 

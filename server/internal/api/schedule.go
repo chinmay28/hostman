@@ -174,12 +174,8 @@ func (s *Server) ScheduledPower() powersched.Actor { return scheduledPower{s} }
 type scheduledPower struct{ s *Server }
 
 func (p scheduledPower) Sleep(ctx context.Context, h *store.Host) error {
-	if _, err := p.s.Ops.Power(ctx, h, hostops.PowerSleep); err != nil {
-		return err
-	}
-	// The host has agreed to go, whatever has become of ctx since.
-	p.s.hostSentDown(context.WithoutCancel(ctx), h, hostops.PowerSleep)
-	return nil
+	_, _, err := p.s.powerHost(ctx, h, hostops.PowerSleep)
+	return err
 }
 
 func (p scheduledPower) Wake(ctx context.Context, h *store.Host) error {

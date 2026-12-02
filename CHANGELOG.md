@@ -12,6 +12,24 @@ has a `## <version>` heading naming that commit's own version exactly. A push to
 yet released sits under `## Unreleased`, which never matches a version — rename
 it to the version when cutting the release.
 
+## Unreleased
+
+### Hosts
+
+- **HostMan no longer gets in the way of the sleep it asked for.** Putting a
+  host to sleep could fail, and on a machine with an NVIDIA card leave the
+  graphics driver deadlocked until a reboot. Two things did it. HostMan kept
+  polling the host as it went, and the probe's `df` waiting on a FUSE mount (an
+  NTFS disk) is a process the kernel cannot freeze, so the suspend was given
+  up; a host is now left unpolled for 90 seconds after it accepts a sleep, a
+  shutdown or a reboot, or until Wake is pressed. And when `systemctl suspend`
+  failed, HostMan went on to write to `/sys/power/state` itself, suspending the
+  machine without the drivers' preparation; sleep is now asked for one way
+  only, and a suspend that fails is left failed.
+- **A scheduled sleep that did not take says so.** A host still answering
+  three minutes after it accepted its scheduled sleep has that recorded on its
+  schedule card, in place of "put to sleep".
+
 ## v2026.12.96
 
 ### Android app
