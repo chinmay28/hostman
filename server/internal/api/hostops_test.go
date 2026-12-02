@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // These cover the answers the API gives on its own — the ones that come back
@@ -461,3 +462,48 @@ func TestTheDefaultWakerIsOneRepeater(t *testing.T) {
 		t.Error("each call built a new waker")
 	}
 }
+
+// A host that cannot even be reached was not sent anywhere, so the poller is
+// not left holding off for it: the next poll is what will say what is wrong.
+func TestAPowerActionThatFailsDoesNotLeaveTheHostUnpolled(t *testing.T) {
+	s, h := testServer(t, "")
+	id := newHost(t, h)
+	host, _ := s.DB.GetHost(context.Background(), id)
+	host.Address, host.Port = "127.0.0.1", 1 // nothing listens there
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, _, err := s.powerHost(ctx, host, hostops.PowerSleep); err == nil {
+		t.Fatal("sleeping a host that is not there succeeded")
+	}
+	if !pollable(s, id) {
+		t.Error("the host is still held after the action failed")
+	}
+	// Nor does it carry a notice for a journey it never started.
+	if got, _ := s.DB.GetHost(context.Background(), id); got.LastError == powerNotice[hostops.PowerSleep] {
+		t.Errorf("marked %q though it never agreed to go", got.LastError)
+	}
+}
+
+// Sending a wake packet ends the quiet a host was given to go down in: the
+// first poll to reach it is how anyone learns it is back.
+func TestWakingAHostLetsThePollerBackAtIt(t *testing.T) {
+	s, h := testServer(t, "")
+	s.Wake = &recordingWaker{}
+	id := newHost(t, h)
+	if err := s.DB.MarkHostOnline(context.Background(), id, store.HostFacts{WakeMAC: "a8:a1:59:0c:1f:2e"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Poller.Hold(id, time.Hour)
+	if pollable(s, id) {
+		t.Fatal("a held host was polled")
+	}
+	if w := do(t, h, "POST", fmt.Sprintf("/api/hosts/%d/wake", id), ""); w.Code != http.StatusOK {
+		t.Fatalf("wake = %d %s", w.Code, w.Body)
+	}
+	if !pollable(s, id) {
+		t.Error("still held after a wake packet was sent")
+	}
+}
+
+func pollable(s *Server, id int64) bool { return !s.Poller.Held(id) }

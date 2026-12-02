@@ -867,10 +867,22 @@ could not. Three things to know about it:
   a wired card HostMan has seen, and is not the machine HostMan runs on. A
   wake still depends on wake-on-LAN in the firmware, as the button does.
 
+A host that accepted its sleep and is still answering three minutes later did
+not go — a suspend can fail in the kernel after the host has agreed to it — and
+the card says so, pointing at the host's own log for the reason.
+
 HostMan has to be running at the minute. An event it missed by more than five
 minutes — it was off, or updating — is dropped rather than run late, a host
 that is not answering is not asked to sleep, and one already awake is not sent
 a wake packet.
+
+A host is not polled for 90 seconds after it accepts a power action (or until
+Wake is pressed): the probe runs `df`, and a `df` waiting on a FUSE mount whose
+process the kernel has already frozen is one the kernel cannot freeze, which
+makes it give the suspend up. Sleep is asked for one way — `systemctl suspend`
+where systemd runs, else `pm-suspend`, else the kernel's state file — and never
+retried by another when it fails, because the others skip what systemd does
+around a suspend for drivers such as NVIDIA's.
 
 The power command is scheduled a few
 seconds ahead and detached, so HostMan gets a clean answer instead of the

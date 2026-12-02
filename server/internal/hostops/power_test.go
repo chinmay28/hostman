@@ -5,15 +5,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chinmay28/hostman/server/internal/store"
 )
 
-// Only the branches that refuse are exercised here. The ones that succeed end
-// in `systemctl reboot`, `poweroff` or `suspend`, and the machine running the
-// tests is as capable of obeying those as any other.
+// The branches that refuse are run as they are. The ones that succeed end in
+// `systemctl reboot`, `poweroff` or `suspend`, and the machine running the
+// tests is as capable of obeying those as any other — so the one that is run
+// through, sleep, is run against stand-ins for every command it could reach.
 
 // notRoot is a directory holding an `id` that answers as an ordinary user.
 func notRoot(t *testing.T) string {
@@ -248,4 +251,110 @@ func TestArmWakeScriptNeverFails(t *testing.T) {
 			t.Errorf("exit %d, %q; want unarmed and exit 0", code, out)
 		}
 	})
+}
+
+// sleepStandIns is a directory of commands that record being called instead of
+// doing anything: an `id` that answers as root, a `sleep` that does not wait,
+// and whichever of systemctl and pm-suspend are named, each failing or not as
+// told. calls is where they write.
+func sleepStandIns(t *testing.T, exits map[string]int) (bin, calls string) {
+	t.Helper()
+	bin = t.TempDir()
+	calls = filepath.Join(bin, "calls")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("id", "echo 0")
+	write("sleep", "exit 0")
+	for name, code := range exits {
+		write(name, "echo "+name+" \"$@\" >> "+calls+"\nexit "+strconv.Itoa(code))
+	}
+	return bin, calls
+}
+
+// sleepWith runs the power script's sleep on a machine with the given
+// commands, and returns what was called and what the kernel was told directly.
+func sleepWith(t *testing.T, systemd bool, exits map[string]int) (called, kernel string) {
+	t.Helper()
+	bin, calls := sleepStandIns(t, exits)
+	state := stateFile(t, "freeze mem disk\n")
+	runDir := filepath.Join(t.TempDir(), "absent")
+	if systemd {
+		runDir = t.TempDir()
+	}
+	// A PATH of the stand-ins and the bare system, so a real systemctl or
+	// pm-suspend on the machine running the tests is out of reach.
+	t.Setenv("PATH", "/nonexistent")
+	out, code := runScript(t, "PATH="+bin+":/usr/bin:/bin "+asUser(powerScript, "sleep", state, runDir), "")
+	if code != 0 || !strings.Contains(out, "scheduled") {
+		t.Fatalf("sleep = %d %q, want it scheduled", code, out)
+	}
+	// The command is detached; give it a moment to have run and finished.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		raw, _ := os.ReadFile(calls)
+		told, _ := os.ReadFile(state)
+		if len(raw) > 0 || string(told) == "mem\n" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(200 * time.Millisecond) // and for anything it wrongly tries next
+	raw, _ := os.ReadFile(calls)
+	told, _ := os.ReadFile(state)
+	kernel = ""
+	if string(told) == "mem\n" {
+		kernel = "mem"
+	}
+	return strings.TrimSpace(string(raw)), kernel
+}
+
+func realCommandWouldRun(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		for _, dir := range []string{"/usr/bin", "/bin"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				t.Skipf("this machine has a real %s in %s, which the test must not reach", name, dir)
+			}
+		}
+	}
+}
+
+// The reason for the rule: a suspend systemd gave up on is not tried again
+// behind its back. Doing so once suspended a machine without its graphics
+// driver's preparation and left the driver deadlocked.
+func TestSleepIsNotRetriedAnotherWayWhenSystemdFails(t *testing.T) {
+	called, kernel := sleepWith(t, true, map[string]int{"systemctl": 1, "pm-suspend": 0})
+	if called != "systemctl suspend" {
+		t.Errorf("called %q, want systemctl suspend and nothing after it failed", called)
+	}
+	if kernel != "" {
+		t.Error("the kernel was told to suspend directly after systemd had failed to")
+	}
+}
+
+func TestSleepUsesSystemdWhereItIsRunning(t *testing.T) {
+	called, kernel := sleepWith(t, true, map[string]int{"systemctl": 0, "pm-suspend": 0})
+	if called != "systemctl suspend" || kernel != "" {
+		t.Errorf("called %q, kernel %q; want systemctl suspend alone", called, kernel)
+	}
+}
+
+// A systemctl binary on a machine systemd is not running — a container, a
+// chroot — is not a way to suspend it.
+func TestSleepFallsToPmSuspendWithoutARunningSystemd(t *testing.T) {
+	called, kernel := sleepWith(t, false, map[string]int{"systemctl": 0, "pm-suspend": 1})
+	if called != "pm-suspend" || kernel != "" {
+		t.Errorf("called %q, kernel %q; want pm-suspend alone, failed or not", called, kernel)
+	}
+}
+
+func TestSleepAsksTheKernelOnlyWhereThereIsNothingElse(t *testing.T) {
+	realCommandWouldRun(t, "pm-suspend")
+	called, kernel := sleepWith(t, false, map[string]int{})
+	if called != "" || kernel != "mem" {
+		t.Errorf("called %q, kernel %q; want only the kernel's state file written", called, kernel)
+	}
 }
