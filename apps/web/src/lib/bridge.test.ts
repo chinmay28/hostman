@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { downloadUrl, save } from './download'
 import { nativeApp } from './nativeApp'
 
 // Tests run in apps/web.
@@ -56,6 +57,27 @@ describe('the page bridge', () => {
     const result = await nativeApp()!.watchDeployment(41, 'CountRoster on nakedpi')
     expect(result).toEqual({ following: true })
     expect(sent).toEqual([{ t: 'watch', id: 41, title: 'CountRoster on nakedpi', re: 1 }])
+  })
+
+  // A web view has no downloads of its own, so the file browser's Download
+  // only works in the app if the app is told to fetch the address itself.
+  it('hands a download from the file browser to the app', () => {
+    const sent = fakeApp(() => ({}))
+    save(downloadUrl(3, '/home/pi/trip photos/day 1.jpg'), 'day 1.jpg')
+    expect(sent).toEqual([
+      {
+        t: 'fetch',
+        url: `${location.origin}/api/hosts/3/files/download?path=%2Fhome%2Fpi%2Ftrip%20photos%2Fday%201.jpg`,
+        name: 'day 1.jpg',
+        re: 1,
+      },
+    ])
+  })
+
+  it('names a downloaded folder as the archive it arrives as', () => {
+    const sent = fakeApp(() => ({}))
+    save(downloadUrl(3, '/home/pi/photos'), 'photos.tar')
+    expect(sent[0]).toMatchObject({ t: 'fetch', name: 'photos.tar' })
   })
 
   it('opens the app settings', async () => {
