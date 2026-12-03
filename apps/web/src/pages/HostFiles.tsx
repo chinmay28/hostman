@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../api'
 import { Page } from '../components/Layout'
 import { Badge, Banner, Card, Empty, Field, Loading, Sheet, useLoader } from '../components/ui'
+import { canDownload, downloadName, downloadUrl, save } from '../lib/download'
 import { ago, bytes } from '../lib/format'
 import { merge, plan, run, summarize, totalBytes, type Outcome, type Progress, type UploadItem } from '../lib/upload'
 import type { DirEntry, DirUsage, FileJob } from '../types'
@@ -241,9 +242,9 @@ function describe(entry: DirEntry): string {
   return parts.join(' · ')
 }
 
-/** EntrySheet is what can be done to one entry from a phone: change its
- *  permissions, rename it, copy or move it elsewhere on the host, send it to
- *  another host, delete it. */
+/** EntrySheet is what can be done to one entry from a phone: download it to
+ *  this device, change its permissions, rename it, copy or move it elsewhere
+ *  on the host, send it to another host, delete it. */
 function EntrySheet({
   hostId,
   dir,
@@ -378,6 +379,20 @@ function EntrySheet({
             {entry.type === 'file' ? ` · ${bytes(entry.size)}` : ''}
           </div>
           {isDirectory(entry) && <FolderUsage hostId={hostId} path={path} />}
+          {canDownload(entry) && (
+            <>
+              <button
+                className="secondary block"
+                onClick={() => {
+                  save(downloadUrl(hostId, path), downloadName(entry))
+                  onClose()
+                }}
+              >
+                {isDirectory(entry) ? 'Download as .tar' : 'Download'}
+              </button>
+              <div style={{ height: 10 }} />
+            </>
+          )}
           <button className="secondary block" onClick={() => setPermissions(true)}>
             Permissions
           </button>

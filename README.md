@@ -307,6 +307,16 @@ and a failure part way through leaves the original alone. An existing file keeps
 its mode and its owner. A symlink is followed: editing `/etc/resolv.conf` edits
 what it points at rather than replacing the link.
 
+**Download** is on the ⋯ sheet of every file and folder, and on the page a file
+opens on: it saves the item onto the device you are holding. The bytes are
+streamed — host to HostMan to the browser — and never held, so a backup of
+gigabytes downloads as a photo does, with the browser's own progress. A folder
+arrives as a `.tar` of itself, made by the host's `tar` as it is sent and never
+written to the host's disk; it is not compressed, because what fills a folder
+worth downloading is photos and video. A download that is cut off is reported
+by the browser as failed rather than left looking whole. In the Android app it
+lands in *Downloads/HostMan*.
+
 **Copy, Move and Send to another host** are on the same sheet as rename and
 delete. All three put the item, under its own name, into a folder you name, and
 none of them overwrites: a name already taken there is reported, not replaced.
@@ -1217,6 +1227,7 @@ Quoting is tested the same way — every path a person could type is handed to
 | `DELETE` | `/api/hosts/{id}/files`             | delete `?path=`, `&recursive=true` for a full directory |
 | `GET`    | `/api/hosts/{id}/files/content`     | read a file, `?path=`                |
 | `PUT`    | `/api/hosts/{id}/files/content`     | write a file, keeping mode and owner |
+| `GET`    | `/api/hosts/{id}/files/download`    | the file at `?path=` as an attachment, streamed; a folder as a `.tar` of it |
 | `POST`   | `/api/hosts/{id}/files/mkdir`       | create a directory                   |
 | `POST`   | `/api/hosts/{id}/files/rename`      | move a file, never over an existing one |
 | `POST`   | `/api/hosts/{id}/files/chmod`       | set the mode, `"recursive":true` for everything inside |

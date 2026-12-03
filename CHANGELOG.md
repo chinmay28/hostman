@@ -14,6 +14,18 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### Files
+
+- **Download a file or a folder from a host.** The ⋯ sheet of every file and
+  folder, and the page a file opens on, now have **Download**: the item is
+  saved onto the device you are holding — in the Android app, into
+  *Downloads/HostMan*. It is streamed from the host through HostMan and never
+  held, so its size is limited only by where it is going, and the browser
+  shows its own progress. A folder comes as a `.tar` of itself, made by the
+  host as it is sent. A download that is cut off shows as failed rather than
+  as a short file. For scripts it is
+  `GET /api/hosts/{id}/files/download?path=`.
+
 ### Hosts
 
 - **HostMan no longer gets in the way of the sleep it asked for.** Putting a

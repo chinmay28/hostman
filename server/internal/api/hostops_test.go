@@ -1,15 +1,21 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/chinmay28/hostman/server/internal/hostops"
 	"github.com/chinmay28/hostman/server/internal/store"
 	"github.com/chinmay28/hostman/server/internal/wol"
+	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +43,8 @@ func TestFileRequestsValidateThePath(t *testing.T) {
 		{"read without a path", "GET", "/api/hosts/%d/files/content", ""},
 		{"read a relative path", "GET", "/api/hosts/%d/files/content?path=etc/hosts", ""},
 		{"read a home-relative path", "GET", "/api/hosts/%d/files/content?path=~/.bashrc", ""},
+		{"download without a path", "GET", "/api/hosts/%d/files/download", ""},
+		{"download a relative path", "GET", "/api/hosts/%d/files/download?path=etc/hosts", ""},
 		{"delete without a path", "DELETE", "/api/hosts/%d/files", ""},
 		{"usage without a path", "GET", "/api/hosts/%d/files/usage", ""},
 		{"usage of a relative path", "GET", "/api/hosts/%d/files/usage?path=pi-apps", ""},
@@ -62,6 +70,122 @@ func TestFileRequestsValidateThePath(t *testing.T) {
 				t.Error("a 400 should say what was wrong with the request")
 			}
 		})
+	}
+}
+
+// A download is described to the browser as a file to save and nothing else:
+// under its own name however that name is spelled, with a length when one is
+// known, and never as something to render on HostMan's origin.
+func TestDownloadHeadersDescribeAFileToSave(t *testing.T) {
+	stamp := time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC)
+
+	h := http.Header{}
+	setDownloadHeaders(h, &hostops.Download{Name: "page.html", Size: 1234, ModifiedAt: stamp})
+	want := map[string]string{
+		"Content-Type":           "application/octet-stream",
+		"X-Content-Type-Options": "nosniff",
+		"Content-Disposition":    "attachment; filename=page.html",
+		"Content-Length":         "1234",
+		"Last-Modified":          "Tue, 03 Nov 2026 09:30:00 GMT",
+		"Cache-Control":          "no-store",
+	}
+	for name, value := range want {
+		if got := h.Get(name); got != value {
+			t.Errorf("%s = %q, want %q", name, got, value)
+		}
+	}
+
+	// An archive has no length to promise and no time worth giving.
+	h = http.Header{}
+	setDownloadHeaders(h, &hostops.Download{Name: "trip photos.tar", Size: -1, Archive: true})
+	if got := h.Get("Content-Type"); got != "application/x-tar" {
+		t.Errorf("Content-Type = %q, want a tar", got)
+	}
+	if got := h.Get("Content-Disposition"); got != `attachment; filename="trip photos.tar"` {
+		t.Errorf("Content-Disposition = %q, want the name quoted", got)
+	}
+	if h.Get("Content-Length") != "" || h.Get("Last-Modified") != "" {
+		t.Errorf("headers = %v, want no length and no time", h)
+	}
+
+	// A name that is not ASCII, or carries a quote, still parses back to itself.
+	for _, name := range []string{"résumé ☕.pdf", `a "quoted" name.txt`, "semi;colon.txt"} {
+		h = http.Header{}
+		setDownloadHeaders(h, &hostops.Download{Name: name, Size: 1})
+		_, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
+		if err != nil || params["filename"] != name {
+			t.Errorf("%q came back as %q (%v) from %q", name, params["filename"], err, h.Get("Content-Disposition"))
+		}
+	}
+}
+
+// The whole path, once: a file on a real host, through a real connection, out
+// of a real HTTP server as a browser would get it. A refusal has to arrive as
+// an ordinary error and not as an attachment holding one.
+func TestDownloadThroughTheAPI(t *testing.T) {
+	s, h := testServer(t, "")
+	id := localHost(t, s, h)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := make([]byte, 200_000)
+	for i := range body {
+		body[i] = byte(i * 13)
+	}
+	target := filepath.Join(dir, "trip photo.bin")
+	if err := os.WriteFile(target, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *http.Response {
+		t.Helper()
+		res, err := http.Get(fmt.Sprintf("%s/api/hosts/%d/files/download?path=%s", srv.URL, id, url.QueryEscape(path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { res.Body.Close() })
+		return res
+	}
+
+	res := get(target)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", res.StatusCode)
+	}
+	if res.ContentLength != int64(len(body)) {
+		t.Errorf("Content-Length = %d, want %d: the browser shows progress from it", res.ContentLength, len(body))
+	}
+	if got := res.Header.Get("Content-Disposition"); got != `attachment; filename="trip photo.bin"` {
+		t.Errorf("Content-Disposition = %q", got)
+	}
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !bytes.Equal(got, body) {
+		t.Errorf("received %d bytes that differ from the %d on disk", len(got), len(body))
+	}
+
+	res = get(dir)
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "application/x-tar" {
+		t.Fatalf("a folder: status %d, type %q; want a tar", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	archive, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read archive: %v", err)
+	}
+	if !bytes.Contains(archive, body) {
+		t.Error("the archive does not hold the file")
+	}
+
+	res = get(filepath.Join(dir, "missing"))
+	if res.StatusCode != http.StatusBadGateway {
+		t.Errorf("a missing file = %d, want 502: the host refused", res.StatusCode)
+	}
+	if res.Header.Get("Content-Disposition") != "" {
+		t.Error("a refusal was sent as an attachment")
 	}
 }
 
@@ -240,6 +364,7 @@ func TestHostOperationsNeedTheSession(t *testing.T) {
 		"/api/hosts/1/services",
 		"/api/hosts/1/services/unit?name=photos.service",
 		"/api/hosts/1/services/logs?name=photos.service",
+		"/api/hosts/1/files/download?path=/etc/shadow",
 		"/api/hosts/1/boot",
 	} {
 		if w := do(t, h, "GET", path, ""); w.Code != http.StatusUnauthorized {

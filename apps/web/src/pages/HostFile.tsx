@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Page } from '../components/Layout'
 import { Badge, Banner, Card, Loading, useLoader } from '../components/ui'
+import { downloadUrl, save as saveToDevice } from '../lib/download'
 import { bytes, time } from '../lib/format'
 import type { HostFile as HostFileData } from '../types'
 
@@ -120,7 +121,8 @@ export default function HostFile() {
 
           {file.binary && (
             <Banner tone="warn">
-              This isn't text, so there is nothing safe to show or edit. HostMan leaves it alone.
+              This isn't text, so there is nothing safe to show or edit. HostMan leaves it alone —
+              download it to open it with something that can.
             </Banner>
           )}
           {file.truncated && (
@@ -128,6 +130,16 @@ export default function HostFile() {
               Only the first {bytes(file.content.length)} of {bytes(file.size)} are shown, so this
               file can't be edited from here — saving would throw the rest away.
             </Banner>
+          )}
+
+          {!isNew && draft === null && (
+            <button
+              className="secondary block"
+              style={{ marginBottom: 12 }}
+              onClick={() => saveToDevice(downloadUrl(hostId, path), base(path))}
+            >
+              Download
+            </button>
           )}
 
           {draft !== null ? (
