@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
+	"mime"
 	"net"
 	"net/http"
 	"strconv"
@@ -844,6 +846,80 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Log.Info("api: uploaded file", "host", h.Name, "path", up.Path, "bytes", up.Size, "replaced", replace)
 	writeJSON(w, http.StatusCreated, up)
+}
+
+// downloadTimeout bounds one download, for the reason uploadTimeout bounds an
+// upload: the time it takes is the network's, and the limit is only there to
+// free a session nobody is reading from any more.
+const downloadTimeout = 6 * time.Hour
+
+// handleDownloadFile sends a file on the host to the browser as a file to
+// save: the bytes untouched, streamed through as the host sends them, under
+// the name it has there. ?path= names it. A folder comes as a tar archive of
+// itself, with no length declared because none is known until it is made.
+//
+// A refusal — no such file, permission denied — is an ordinary JSON error,
+// because the host says so before the first byte. A failure after that cannot
+// change the status, so the connection is cut instead: a browser reports a cut
+// download as failed, where a response that ended politely would leave half a
+// file looking like a whole one.
+func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
+	h, err := s.hostFromPath(r)
+	if err != nil {
+		s.writeStoreError(w, err, "download file")
+		return
+	}
+	path, ok := queryPath(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), downloadTimeout)
+	defer cancel()
+
+	d, err := s.Ops.Download(ctx, h, path)
+	if err != nil {
+		s.writeOpError(w, err, "download file")
+		return
+	}
+	defer d.Close()
+
+	setDownloadHeaders(w.Header(), d)
+	w.WriteHeader(http.StatusOK)
+	sent, err := io.Copy(w, d)
+	if err == nil {
+		err = d.Close()
+	}
+	if err != nil {
+		s.Log.Info("api: download cut short", "host", h.Name, "path", path, "bytes", sent, "err", err)
+		panic(http.ErrAbortHandler)
+	}
+	s.Log.Info("api: downloaded file", "host", h.Name, "path", path, "bytes", sent, "archive", d.Archive)
+}
+
+// setDownloadHeaders describes a download to the browser: something to save
+// under its own name, never to open in place — a page of HTML fetched from a
+// host must not run on HostMan's origin, with HostMan's session.
+func setDownloadHeaders(h http.Header, d *hostops.Download) {
+	kind := "application/octet-stream"
+	if d.Archive {
+		kind = "application/x-tar"
+	}
+	h.Set("Content-Type", kind)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "no-store")
+	// FormatMediaType quotes what needs quoting and writes a name that is not
+	// ASCII as filename*=, which is the form browsers read it back from.
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": d.Name})
+	if disposition == "" {
+		disposition = "attachment"
+	}
+	h.Set("Content-Disposition", disposition)
+	if d.Size >= 0 {
+		h.Set("Content-Length", strconv.FormatInt(d.Size, 10))
+	}
+	if !d.ModifiedAt.IsZero() {
+		h.Set("Last-Modified", d.ModifiedAt.UTC().Format(http.TimeFormat))
+	}
 }
 
 // queryPath reads and validates the ?path= parameter, answering the request

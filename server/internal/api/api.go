@@ -174,6 +174,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/hosts/{id}/files/chmod", s.handleChmodFile)
 	// An upload is the file's own bytes, streamed through to the host.
 	mux.HandleFunc("POST /api/hosts/{id}/files/upload", s.handleUploadFile)
+	// And a download is the same the other way: a file as it is, a folder as
+	// a tar of it.
+	mux.HandleFunc("GET /api/hosts/{id}/files/download", s.handleDownloadFile)
 
 	// Copying, moving and sending are jobs: started under the host they run
 	// on, listed under every host they touch, and followed, cancelled and

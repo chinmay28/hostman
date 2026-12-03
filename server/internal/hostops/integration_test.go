@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -156,6 +157,86 @@ func TestFilesOverSSH(t *testing.T) {
 // multi-argument command carrying a shell script twice, and two base64 chunks of
 // log coming back. The scripts and the verdict are tested elsewhere; what this
 // proves is that the whole of it survives a real channel.
+// A download reads raw bytes off the channel's stdout while the command is
+// still running, which nothing else here does: what this proves is that the
+// header is split from the body at the right byte, that every byte value
+// survives, and that a refusal arrives as an error before any of it.
+func TestDownloadOverSSH(t *testing.T) {
+	svc, host := sshEnv(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := make([]byte, 300_000)
+	for i := range body {
+		body[i] = byte(i * 7)
+	}
+	target := filepath.Join(dir, "photo.bin")
+	if err := os.WriteFile(target, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d, err := svc.Download(ctx, host, target)
+	if err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if d.Name != "photo.bin" || d.Size != int64(len(body)) || d.Archive {
+		t.Errorf("download = %+v, want photo.bin with %d bytes", d, len(body))
+	}
+	got, err := io.ReadAll(d)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !bytes.Equal(got, body) {
+		t.Errorf("received differs from what is on disk (%d bytes vs %d)", len(got), len(body))
+	}
+	if err := d.Close(); err != nil {
+		t.Errorf("Close after a whole file: %v", err)
+	}
+
+	// A folder arrives as an archive, and ends cleanly.
+	d, err = svc.Download(ctx, host, dir)
+	if err != nil {
+		t.Fatalf("Download of a folder: %v", err)
+	}
+	if !d.Archive || d.Size != -1 || !strings.HasSuffix(d.Name, ".tar") {
+		t.Errorf("download = %+v, want an archive", d)
+	}
+	archive, err := io.ReadAll(d)
+	if err != nil {
+		t.Fatalf("read archive: %v", err)
+	}
+	if !bytes.Contains(archive, body) {
+		t.Error("the archive does not hold the file's bytes")
+	}
+	if err := d.Close(); err != nil {
+		t.Errorf("Close after a whole archive: %v", err)
+	}
+
+	// What cannot be sent is refused before anything is.
+	if _, err := svc.Download(ctx, host, filepath.Join(dir, "missing")); err == nil || !strings.Contains(err.Error(), "no such file") {
+		t.Errorf("a missing file: err = %v, want the host's own words", err)
+	}
+	if _, err := svc.Download(ctx, host, "relative/path"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a relative path: err = %v, want ErrInvalid", err)
+	}
+
+	// Leaving early frees the connection instead of waiting for the rest.
+	d, err = svc.Download(ctx, host, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(d, make([]byte, 10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err == nil {
+		t.Error("Close after ten bytes = nil, want it reported as unfinished")
+	}
+}
+
 // An upload streams raw bytes down the channel's stdin rather than a base64
 // string, so the SSH path is the part worth proving: that every byte value
 // arrives, that a promised length is held to, and that a refusal comes back as

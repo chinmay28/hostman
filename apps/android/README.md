@@ -125,9 +125,11 @@ in `/proc` by its program path and ended first.
   a UDP broadcast, answered with port, name and version, only from private
   addresses. `DiscoveryProtocolTest` checks the constants against the Go source.
 - **Downloads and the share sheet** (the bridge, `Downloads`, `Sharing`,
-  `SaveToDownloadsActivity`): ported whole from SAND Vault. HostMan's page does
-  not download files today; the bridge makes `<a download>` and
-  `navigator.share({files})` work the day it does, into *Downloads/HostMan*.
+  `SaveToDownloadsActivity`): ported whole from SAND Vault. The file browser's
+  **Download** clicks an `<a download>` on HostMan's own address
+  (`apps/web/src/lib/download.ts`), which the bridge hands to the app to fetch
+  with the page's cookies into *Downloads/HostMan*; `navigator.share({files})`
+  works the day the page uses it.
 - **The developer badge** on the setup screen, flashed full screen natively
   (`DevFlash`, `core/DevFlashCurve` — the web's keyframes, checked against
   `styles.css` by a test).
