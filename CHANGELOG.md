@@ -14,6 +14,15 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### Hosts
+
+- **A host that is on but hung says so.** When a host accepted HostMan's
+  connection and then never answered, its page showed `probe failed (exit
+  137):` — the status of the kill HostMan itself sends after waiting 25
+  seconds. It now says the host is switched on and something on it is hung or
+  very slow, which is a different thing to go and look at than a machine that
+  is off.
+
 ### Files
 
 - **Download a file or a folder from a host.** The ⋯ sheet of every file and
