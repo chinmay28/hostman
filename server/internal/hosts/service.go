@@ -105,6 +105,7 @@ func (s *Service) Probe(ctx context.Context, h *store.Host) (*metrics.Probe, err
 
 	probe, err := metrics.Collect(ctx, client)
 	if err != nil {
+		err = stuck(h, err)
 		s.recordFailure(ctx, h, err)
 		return nil, err
 	}
@@ -125,6 +126,22 @@ func (s *Service) Probe(ctx context.Context, h *store.Host) (*metrics.Probe, err
 		s.rememberProcesses(h.ID, probe.Processes)
 	}
 	return probe, nil
+}
+
+// ErrStuck means a host let HostMan in and then did not answer: it is switched
+// on and something on it is hung, which is a different thing to go and look at
+// than a machine that is off.
+var ErrStuck = errors.New("the host is on but not answering")
+
+// stuck rewords a probe that ran out of time on a connection that was already
+// open. Left alone it reads "context deadline exceeded" — or, before the SSH
+// layer learned better, as the exit status of the kill HostMan itself sent.
+func stuck(h *store.Host, err error) error {
+	if !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w: %s accepted the connection and then gave no answer in time, "+
+		"so it is switched on and something on it is hung or very slow", ErrStuck, h.Name)
 }
 
 func (s *Service) recordFailure(ctx context.Context, h *store.Host, cause error) {

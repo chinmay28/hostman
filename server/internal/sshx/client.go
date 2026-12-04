@@ -181,6 +181,9 @@ func (c *Client) RunInput(ctx context.Context, cmd, stdin string) (*Result, erro
 // is binary-safe, so nothing needs encoding on the way. The command sees EOF
 // when the reader ends, and the call returns once the command has exited. A
 // nil reader means no input at all.
+//
+// If ctx ends first the command is killed and the error is ctx's, with
+// whatever the command had written until then in the Result.
 func (c *Client) RunReader(ctx context.Context, cmd string, stdin io.Reader) (*Result, error) {
 	session, err := c.conn.NewSession()
 	if err != nil {
@@ -203,13 +206,16 @@ func (c *Client) RunReader(ctx context.Context, cmd string, stdin io.Reader) (*R
 	res.Stdout = stdout.String()
 	res.Stderr = stderr.String()
 	if err != nil {
+		// Asked first: once ctx is done the command was killed from here, and
+		// the status it died with (137, for the SIGKILL just sent) is this
+		// side's own doing, not something the host has to say for itself.
+		if ctx.Err() != nil {
+			return res, ctx.Err()
+		}
 		var exitErr *ssh.ExitError
 		if errors.As(err, &exitErr) {
 			res.ExitCode = exitErr.ExitStatus()
 			return res, nil
-		}
-		if ctx.Err() != nil {
-			return res, ctx.Err()
 		}
 		return res, fmt.Errorf("run %q: %w", firstLine(cmd), err)
 	}

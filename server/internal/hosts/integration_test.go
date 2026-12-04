@@ -282,3 +282,33 @@ func TestProbeDoesNotTagOtherMachinesAsHome(t *testing.T) {
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// A command HostMan gives up on is reported as having run out of time, not as
+// a command that failed with the status of the kill HostMan sent it. That
+// status once reached a host's page as "probe failed (exit 137):" and nothing
+// else, for a machine that was on and hung.
+func TestACommandThatRunsOutOfTimeSaysSo(t *testing.T) {
+	_, svc, h := testEnv(t)
+	client, err := svc.Connect(context.Background(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	res, err := client.Run(ctx, "echo started; sleep 30")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Run = %+v, %v; want the deadline as the error", res, err)
+	}
+	if res == nil || !strings.Contains(res.Stdout, "started") {
+		t.Errorf("result = %+v, want what the command wrote before it was stopped", res)
+	}
+
+	// And the probe, which always takes over a second, on the same terms.
+	ctx, cancel = context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := metrics.Collect(ctx, client); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Collect = %v, want the deadline as the error", err)
+	}
+}
