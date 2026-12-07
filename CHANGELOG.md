@@ -14,6 +14,15 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### Settings
+
+- **Sheets on the Settings tab fit the screen again.** The key fingerprint is
+  one long word, wider than its card on a phone, and it stuck out past the
+  screen edge. A phone lays the tab bar and every sheet out to the widest
+  thing on the page, so Update HostMan and Rotate key opened with their
+  buttons cut off at the bottom and right. Long words now break onto the next
+  line, on every page.
+
 ### Hosts
 
 - **A host's page shows its IP address.** The first card on a host's page now
