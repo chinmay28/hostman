@@ -77,6 +77,11 @@ body {
   -webkit-font-smoothing: antialiased;
   /* Stop iOS from bouncing the whole page behind the fixed tab bar. */
   overscroll-behavior-y: none;
+  /* A word too long for its line — a key fingerprint, a path, a URL — breaks
+     rather than sticking out of its card. One that sticks out makes the page
+     wider than the screen, and a phone then lays the tab bar and every sheet
+     out to that width: their right and bottom edges end up off screen. */
+  overflow-wrap: break-word;
 }
 
 /* ---------- layout ---------- */
