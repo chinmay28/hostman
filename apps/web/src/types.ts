@@ -93,7 +93,16 @@ export interface Host {
    *  what a wake-on-LAN packet names. Empty where it is on Wi-Fi or has not
    *  been seen yet, and then it cannot be woken. */
   wakeMac: string
+  /** The host's IPv4 addresses at the last probe, the default route's first.
+   *  Empty until it has been probed. */
+  addresses: HostAddress[]
   latest: Sample | null
+}
+
+/** One address a host holds and the interface holding it. */
+export interface HostAddress {
+  interface: string
+  address: string
 }
 
 /** One thing a host's sleep and wake schedule does or did. */

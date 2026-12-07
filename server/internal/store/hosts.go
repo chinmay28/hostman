@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -52,24 +53,58 @@ type Host struct {
 	// host's default route at the last probe, or empty where there was none.
 	// It outlives the host going offline, which is when it is used.
 	WakeMAC string `json:"wakeMac"`
+	// Addresses is where the host could be reached at the last probe: its
+	// IPv4 addresses, the default route's first. Never nil; empty until the
+	// host has been probed, or where it would not say.
+	Addresses []HostAddress `json:"addresses"`
+}
+
+// HostAddress is one address a host holds and the interface holding it.
+type HostAddress struct {
+	Interface string `json:"interface"`
+	Address   string `json:"address"`
+}
+
+// encodeAddresses and decodeAddresses keep a host's addresses in one column.
+// They are only ever read back whole, so a table of their own would be joins
+// for nothing. Decoding never fails a read of the host over this one fact:
+// anything that is not a list comes back as the empty one.
+func encodeAddresses(a []HostAddress) string {
+	if len(a) == 0 {
+		return "[]"
+	}
+	b, err := json.Marshal(a)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func decodeAddresses(s string) []HostAddress {
+	a := []HostAddress{}
+	if s == "" || json.Unmarshal([]byte(s), &a) != nil || a == nil {
+		return []HostAddress{}
+	}
+	return a
 }
 
 const hostColumns = `id, name, address, port, username, host_key, status, last_error,
-	last_seen_at, hostname, os, kernel, arch, sudo_ok, created_at, is_self, machine_id, virtualbox, ollama, can_sleep, wake_mac`
+	last_seen_at, hostname, os, kernel, arch, sudo_ok, created_at, is_self, machine_id, virtualbox, ollama, can_sleep, wake_mac, addresses`
 
 func scanHost(row interface{ Scan(...any) error }) (*Host, error) {
 	var h Host
 	var lastSeen sql.NullString
-	var created string
+	var created, addresses string
 	err := row.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.Username, &h.HostKey,
 		&h.Status, &h.LastError, &lastSeen, &h.Hostname, &h.OS, &h.Kernel, &h.Arch,
-		&h.SudoOK, &created, &h.IsSelf, &h.MachineID, &h.VirtualBox, &h.Ollama, &h.CanSleep, &h.WakeMAC)
+		&h.SudoOK, &created, &h.IsSelf, &h.MachineID, &h.VirtualBox, &h.Ollama, &h.CanSleep, &h.WakeMAC, &addresses)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	h.Addresses = decodeAddresses(addresses)
 	if lastSeen.Valid {
 		if t, err := parseSQLiteTime(lastSeen.String); err == nil {
 			h.LastSeenAt = &t
@@ -177,6 +212,8 @@ type HostFacts struct {
 	// WakeMAC is the wired card's hardware address, for wake-on-LAN; empty
 	// where the host is on Wi-Fi or would not say.
 	WakeMAC string
+	// Addresses is the host's IPv4 addresses, the default route's first.
+	Addresses []HostAddress
 }
 
 // DownNoticeGrace is how long a host that accepted a power action may go on
@@ -196,12 +233,12 @@ func (d *DB) MarkHostOnline(ctx context.Context, id int64, f HostFacts) error {
 	_, err := d.sql.ExecContext(ctx, `
 		UPDATE hosts SET status = ?, last_error = '', last_seen_at = datetime('now'),
 			hostname = ?, os = ?, kernel = ?, arch = ?, sudo_ok = ?, machine_id = ?, is_self = ?,
-			virtualbox = ?, ollama = ?, can_sleep = ?, wake_mac = ?,
+			virtualbox = ?, ollama = ?, can_sleep = ?, wake_mac = ?, addresses = ?,
 			down_notice = CASE WHEN down_noted_at > datetime('now', ?) THEN down_notice ELSE '' END,
 			down_noted_at = CASE WHEN down_noted_at > datetime('now', ?) THEN down_noted_at END
 		WHERE id = ?`,
 		StatusOnline, f.Hostname, f.OS, f.Kernel, f.Arch, f.SudoOK, f.MachineID, f.IsSelf,
-		f.VirtualBox, f.Ollama, f.CanSleep, f.WakeMAC, grace, grace, id)
+		f.VirtualBox, f.Ollama, f.CanSleep, f.WakeMAC, encodeAddresses(f.Addresses), grace, grace, id)
 	return err
 }
 

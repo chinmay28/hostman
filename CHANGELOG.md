@@ -16,6 +16,14 @@ it to the version when cutting the release.
 
 ### Hosts
 
+- **A host's page shows its IP address.** The first card on a host's page now
+  has the host's IPv4 address under the `user@address` it was added by, so a
+  host added by name says where it actually is. A host with several — wired
+  and Wi-Fi, a VPN — lists each with its interface (`eth0 192.168.1.5 · wlan0
+  192.168.1.9`), the one carrying the default route first. Docker's and other
+  container bridges are left out. The address appears after the host's next
+  reading.
+
 - **A host that is on but hung says so.** When a host accepted HostMan's
   connection and then never answered, its page showed `probe failed (exit
   137):` — the status of the kill HostMan itself sends after waiting 25

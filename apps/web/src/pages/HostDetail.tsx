@@ -18,6 +18,7 @@ import {
   Sparkline,
   useLoader,
 } from '../components/ui'
+import { addressLine } from '../lib/addresses'
 import { realDisks } from '../lib/disk'
 import { ago, bytes, percent, time, uptime } from '../lib/format'
 import { powerDone, wakeChoice, type PowerChoice } from '../lib/power'
@@ -99,6 +100,7 @@ export default function HostDetail() {
   const cpuHistory = metrics?.samples.map((s) => s.cpuPct) ?? []
   const summary = metrics?.summary
   const processes = metrics?.processes
+  const addresses = host ? addressLine(host.addresses, host.address) : ''
 
   return (
     <Page
@@ -123,6 +125,9 @@ export default function HostDetail() {
                   {host.username}@{host.address}
                   {host.port !== 22 ? `:${host.port}` : ''}
                 </div>
+                {/* A host is usually added by name, and one with two cards has
+                    an address the name does not lead to. */}
+                {addresses && <div className="sub">{addresses}</div>}
                 <div className="sub">
                   {host.os || 'Not yet identified'} · seen {ago(host.lastSeenAt)}
                 </div>
