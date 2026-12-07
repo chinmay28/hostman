@@ -2,8 +2,11 @@ package metrics
 
 import (
 	"math"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/chinmay28/hostman/server/internal/store"
 )
 
 // sampleOutput mirrors what probeScript prints on a Raspberry Pi.
@@ -20,6 +23,12 @@ ollama
 sleep
 @@wake
 A8:A1:59:0C:1F:2E
+@@route
+eth0
+@@addrs
+3: wlan0    inet 192.168.1.9/24 brd 192.168.1.255 scope global dynamic wlan0
+2: eth0    inet 192.168.1.5/24 brd 192.168.1.255 scope global dynamic eth0
+4: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
 @@pagesize
 4096
 @@cpu1
@@ -81,6 +90,10 @@ func TestParseProbe(t *testing.T) {
 	}
 	if !p.Facts.CanSleep {
 		t.Error("canSleep = false, want true: the tools section named it")
+	}
+	wantAddrs := []store.HostAddress{{Interface: "eth0", Address: "192.168.1.5"}, {Interface: "wlan0", Address: "192.168.1.9"}}
+	if !reflect.DeepEqual(p.Facts.Addresses, wantAddrs) {
+		t.Errorf("addresses = %v, want %v: the default route's card first, docker's bridge left out", p.Facts.Addresses, wantAddrs)
 	}
 
 	// busy delta 142 of 562 total jiffies.

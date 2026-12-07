@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -112,10 +113,17 @@ func TestHostStatusTransitions(t *testing.T) {
 	}
 
 	facts := HostFacts{Hostname: "nakedpi", OS: "Debian 12", Kernel: "6.6", Arch: "aarch64", SudoOK: true, VirtualBox: true, Ollama: true, CanSleep: true, WakeMAC: "a8:a1:59:0c:1f:2e"}
+	facts.Addresses = []HostAddress{{Interface: "eth0", Address: "192.168.1.5"}, {Interface: "wlan0", Address: "192.168.1.9"}}
+	if h.Addresses == nil || len(h.Addresses) != 0 {
+		t.Errorf("addresses = %#v on a host never probed, want an empty list", h.Addresses)
+	}
 	if err := db.MarkHostOnline(ctx, h.ID, facts); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := db.GetHost(ctx, h.ID)
+	if !reflect.DeepEqual(got.Addresses, facts.Addresses) {
+		t.Errorf("addresses = %v, want %v in the probe's order", got.Addresses, facts.Addresses)
+	}
 	if got.Status != StatusOnline || !got.SudoOK || got.Hostname != "nakedpi" {
 		t.Fatalf("after MarkHostOnline: %+v", got)
 	}
@@ -153,10 +161,14 @@ func TestHostStatusTransitions(t *testing.T) {
 	facts.VirtualBox = false
 	facts.Ollama = false
 	facts.CanSleep = false
+	facts.Addresses = nil
 	if err := db.MarkHostOnline(ctx, h.ID, facts); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = db.GetHost(ctx, h.ID)
+	if got.Addresses == nil || len(got.Addresses) != 0 {
+		t.Errorf("addresses = %#v after a probe that found none, want an empty list", got.Addresses)
+	}
 	if got.VirtualBox {
 		t.Errorf("virtualbox still true after a probe without it: %+v", got)
 	}

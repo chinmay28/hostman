@@ -127,6 +127,10 @@ var migrations = []string{
 	// wake-on-LAN packet names. It has to be learned while the host is up,
 	// because the moment it is wanted is the moment the host cannot be asked.
 	`ALTER TABLE hosts ADD COLUMN wake_mac TEXT NOT NULL DEFAULT ''`,
+	// The host's IP addresses and the interface holding each, as a JSON list:
+	// a host added by name, or with several cards, has addresses its page
+	// could not otherwise show.
+	`ALTER TABLE hosts ADD COLUMN addresses TEXT NOT NULL DEFAULT '[]'`,
 	// Why a host that HostMan itself sent down is not answering, and when it
 	// was sent. The poller's failures would otherwise replace "put to sleep
 	// from HostMan" with a dial error within one round; see MarkHostSentDown.

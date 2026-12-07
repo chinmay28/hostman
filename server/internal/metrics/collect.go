@@ -47,6 +47,9 @@ case " $(cat /sys/power/state 2>/dev/null) " in *" mem "*) echo sleep ;; esac
 printf '@@wake\n'
 wi=$(awk '$2 == "00000000" { print $1; exit }' /proc/net/route 2>/dev/null)
 if [ -n "$wi" ] && [ ! -d "/sys/class/net/$wi/wireless" ]; then cat "/sys/class/net/$wi/address" 2>/dev/null; fi
+printf '@@route\n%s\n' "$wi"
+printf '@@addrs\n'
+ip -o -4 addr show scope global 2>/dev/null
 printf '@@pagesize\n'
 getconf PAGESIZE 2>/dev/null || echo 4096
 printf '@@cpu1\n'
@@ -124,6 +127,13 @@ func parseProbe(out string) (*Probe, error) {
 			p.Facts.WakeMAC = mac.String()
 		}
 	}
+	// Where the host can be reached, which is not always what it was added
+	// by: a name, or one address of several. Empty on a host without ip(8).
+	route := ""
+	if r := sections["route"]; len(r) > 0 {
+		route = r[0]
+	}
+	p.Facts.Addresses = parseAddresses(sections["addrs"], route)
 	for _, tool := range sections["tools"] {
 		switch tool {
 		case "virtualbox":
