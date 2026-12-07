@@ -14,6 +14,17 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### Updating
+
+- **An update from v2026.12.96 or earlier no longer fails and rolls back.**
+  The migration that adds a host's IP addresses was placed above two older
+  ones instead of after them, so an existing install was handed the
+  power-schedule migration a second time, stopped with `migration 24: table
+  power_schedules already exists`, and the installer put the previous version
+  back. The migration is now last, where every existing install — including
+  one that ran the misplaced order — upgrades cleanly. Nothing was lost in a
+  failed attempt; run the update again.
+
 ### Settings
 
 - **Sheets on the Settings tab fit the screen again.** The key fingerprint is

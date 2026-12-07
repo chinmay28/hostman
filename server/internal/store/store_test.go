@@ -433,6 +433,13 @@ func TestAppForwardPortsRoundTrip(t *testing.T) {
 // Each case is an order that was really released. A database built by it has
 // to open under the present list, and end up with every column there is.
 func TestUpgradesFromEveryShippedOrder(t *testing.T) {
+	join := func(parts ...[]string) []string {
+		var all []string
+		for _, part := range parts {
+			all = append(all, part...)
+		}
+		return all
+	}
 	index := func(fragment string) int {
 		t.Helper()
 		for i, m := range migrations {
@@ -448,18 +455,19 @@ func TestUpgradesFromEveryShippedOrder(t *testing.T) {
 	forward := []string{migrations[index("ADD COLUMN forward_port")], migrations[index("ADD COLUMN forward_target_port")]}
 	canSleep := migrations[index("ADD COLUMN can_sleep")]
 	wakeMAC := migrations[index("ADD COLUMN wake_mac")]
+	addresses := index("ADD COLUMN addresses")
+	withoutAddresses := join(migrations[:addresses], migrations[addresses+1:])
 
-	join := func(parts ...[]string) []string {
-		var all []string
-		for _, part := range parts {
-			all = append(all, part...)
-		}
-		return all
-	}
 	shipped := map[string][]string{
 		"port forwarding, before sleep":         join(base, forward),
 		"sleep slipped in above the forwarding": join(base, []string{canSleep}, forward),
 		"wake slipped in above it too":          join(base, []string{canSleep, wakeMAC}, forward),
+		"the power schedule, before addresses":  withoutAddresses,
+		"addresses slipped in above the down notice": join(
+			withoutAddresses[:index("ADD COLUMN down_notice")],
+			[]string{migrations[addresses]},
+			withoutAddresses[index("ADD COLUMN down_notice"):],
+		),
 	}
 
 	current := migrations
@@ -484,8 +492,9 @@ func TestUpgradesFromEveryShippedOrder(t *testing.T) {
 			defer db.Close()
 
 			for table, columns := range map[string][]string{
-				"hosts": {"ollama", "can_sleep", "wake_mac", "down_notice", "down_noted_at"},
-				"apps":  {"forward_port", "forward_target_port"},
+				"hosts":           {"ollama", "can_sleep", "wake_mac", "down_notice", "down_noted_at", "addresses"},
+				"apps":            {"forward_port", "forward_target_port"},
+				"power_schedules": {"host_id"},
 			} {
 				for _, column := range columns {
 					var n int
@@ -730,4 +739,58 @@ func TestPowerScheduleBelongsToItsHost(t *testing.T) {
 	if list, _ := db.ListPowerSchedules(ctx); len(list) != 0 {
 		t.Errorf("the schedule outlived its host: %+v", list)
 	}
+}
+
+// The order below is the order installs have run: a database remembers only
+// how many migrations it has applied. Twice a new one was put where it read
+// best instead of last, and installs that upgraded were handed an old
+// migration a second time and would not start.
+//
+// So a new migration needs a new line here, and the only place this test
+// accepts it is the end. Never reorder, insert or remove a line.
+func TestMigrationsAreOnlyAppended(t *testing.T) {
+	shipped := []string{
+		"CREATE TABLE settings",
+		"CREATE TABLE hosts",
+		"CREATE TABLE metric_samples",
+		"CREATE INDEX idx_metric_samples_host_time",
+		"CREATE TABLE apps",
+		"CREATE TABLE deployments",
+		"CREATE INDEX idx_deployments_app_host",
+		"CREATE TABLE installations",
+		"ALTER TABLE hosts ADD COLUMN is_self",
+		"ALTER TABLE hosts ADD COLUMN machine_id",
+		"ALTER TABLE apps ADD COLUMN self_update",
+		"ALTER TABLE deployments ADD COLUMN detached_log",
+		"ALTER TABLE apps ADD COLUMN uninstall_command",
+		"ALTER TABLE deployments ADD COLUMN kind",
+		"ALTER TABLE hosts ADD COLUMN virtualbox",
+		"ALTER TABLE hosts ADD COLUMN ollama",
+		"ALTER TABLE apps ADD COLUMN forward_port",
+		"ALTER TABLE apps ADD COLUMN forward_target_port",
+		"ALTER TABLE hosts ADD COLUMN can_sleep",
+		"ALTER TABLE hosts ADD COLUMN wake_mac",
+		"ALTER TABLE hosts ADD COLUMN down_notice",
+		"ALTER TABLE hosts ADD COLUMN down_noted_at",
+		"CREATE TABLE power_schedules",
+		"ALTER TABLE hosts ADD COLUMN addresses",
+	}
+	for i, want := range shipped {
+		if i >= len(migrations) {
+			t.Fatalf("migration %d (%s) has shipped and is gone", i+1, want)
+		}
+		if !strings.HasPrefix(migrations[i], want+" ") {
+			t.Fatalf("migration %d is %q, but installs ran %q there: add new migrations at the end",
+				i+1, firstLine(migrations[i]), want)
+		}
+	}
+	if len(migrations) > len(shipped) {
+		t.Fatalf("migration %d (%q) is new: add it to the end of this list",
+			len(shipped)+1, firstLine(migrations[len(shipped)]))
+	}
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
 }
