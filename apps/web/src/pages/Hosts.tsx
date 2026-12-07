@@ -5,6 +5,7 @@ import { TabPage } from '../components/Layout'
 import { HomeBadge, HostBadge } from '../components/status'
 import { HostTools } from '../components/tools'
 import { Empty, Loading, useLoader } from '../components/ui'
+import { addressLine } from '../lib/addresses'
 import { ago, osName, parts, uptime } from '../lib/format'
 import type { Host } from '../types'
 
@@ -37,6 +38,7 @@ export default function Hosts() {
 
 function HostCard({ host }: { host: Host }) {
   const sample = host.latest
+  const addresses = addressLine(host.addresses, host.address)
   return (
     <Link className="card" to={`/hosts/${host.id}`}>
       <div className="row between">
@@ -46,6 +48,13 @@ function HostCard({ host }: { host: Host }) {
             {host.username}@{host.address}
             {host.port !== 22 ? `:${host.port}` : ''}
           </div>
+          {/* Smaller than the line above: it is the same fact said another
+              way, for the day the name stops resolving. */}
+          {addresses && (
+            <div className="sub" style={{ fontSize: 11 }}>
+              {addresses}
+            </div>
+          )}
         </div>
         <div className="row" style={{ gap: 6 }}>
           {host.isSelf && <HomeBadge />}
