@@ -16,7 +16,7 @@ it to the version when cutting the release.
 
 ### Updating
 
-- **An update from v2026.12.96 or earlier no longer fails and rolls back.**
+- **Updating an existing install no longer fails and rolls back.**
   The migration that adds a host's IP addresses was placed above two older
   ones instead of after them, so an existing install was handed the
   power-schedule migration a second time, stopped with `migration 24: table
