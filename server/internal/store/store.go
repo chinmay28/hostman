@@ -15,8 +15,9 @@ import (
 // new one instead — and add it at the end. A database records how many it has
 // run, not which, so one slipped in above the last shifts every later
 // migration down a place: an install that had already run them is handed one
-// of them a second time and refuses to start. TestUpgradesFromEveryShippedOrder
-// holds the orders that have been out.
+// of them a second time and refuses to start. TestMigrationsAreOnlyAppended
+// holds the order and fails when it is disturbed;
+// TestUpgradesFromEveryShippedOrder holds the other orders that have been out.
 var migrations = []string{
 	`CREATE TABLE settings (
 		key        TEXT PRIMARY KEY,
@@ -127,10 +128,6 @@ var migrations = []string{
 	// wake-on-LAN packet names. It has to be learned while the host is up,
 	// because the moment it is wanted is the moment the host cannot be asked.
 	`ALTER TABLE hosts ADD COLUMN wake_mac TEXT NOT NULL DEFAULT ''`,
-	// The host's IP addresses and the interface holding each, as a JSON list:
-	// a host added by name, or with several cards, has addresses its page
-	// could not otherwise show.
-	`ALTER TABLE hosts ADD COLUMN addresses TEXT NOT NULL DEFAULT '[]'`,
 	// Why a host that HostMan itself sent down is not answering, and when it
 	// was sent. The poller's failures would otherwise replace "put to sleep
 	// from HostMan" with a dial error within one round; see MarkHostSentDown.
@@ -150,6 +147,10 @@ var migrations = []string{
 		last_error  TEXT NOT NULL DEFAULT '',
 		updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
 	)`,
+	// The host's IP addresses and the interface holding each, as a JSON list:
+	// a host added by name, or with several cards, has addresses its page
+	// could not otherwise show.
+	`ALTER TABLE hosts ADD COLUMN addresses TEXT NOT NULL DEFAULT '[]'`,
 }
 
 // DB wraps the SQLite handle.
