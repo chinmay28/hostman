@@ -21,8 +21,8 @@ it to the version when cutting the release.
   host added by name says where it actually is. A host with several — wired
   and Wi-Fi, a VPN — lists each with its interface (`eth0 192.168.1.5 · wlan0
   192.168.1.9`), the one carrying the default route first. Docker's and other
-  container bridges are left out. The address appears after the host's next
-  reading.
+  container bridges are left out. The cards on the Hosts tab show the same
+  line in small text. The address appears after the host's next reading.
 
 - **A host that is on but hung says so.** When a host accepted HostMan's
   connection and then never answered, its page showed `probe failed (exit
