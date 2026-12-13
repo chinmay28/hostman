@@ -151,6 +151,93 @@ var migrations = []string{
 	// a host added by name, or with several cards, has addresses its page
 	// could not otherwise show.
 	`ALTER TABLE hosts ADD COLUMN addresses TEXT NOT NULL DEFAULT '[]'`,
+
+	// Syncing with another HostMan (see sync.go). A host or an app is the same
+	// record on both instances when it has the same uid — ids are each
+	// database's own — and vv is its version vector: how many changes each
+	// instance has made to it. An installation is known by its app's and its
+	// host's uids together, so it needs only the version.
+	`ALTER TABLE hosts ADD COLUMN uid TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE hosts ADD COLUMN vv TEXT NOT NULL DEFAULT '{}'`,
+	`ALTER TABLE apps ADD COLUMN uid TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE apps ADD COLUMN vv TEXT NOT NULL DEFAULT '{}'`,
+	`ALTER TABLE installations ADD COLUMN vv TEXT NOT NULL DEFAULT '{}'`,
+	// This database's own name in every version vector, and whether a sync is
+	// being applied right now: the triggers below count changes made here, and
+	// what a sync writes is somebody else's change, already counted.
+	`CREATE TABLE sync_local (
+		id       INTEGER PRIMARY KEY CHECK (id = 1),
+		instance TEXT NOT NULL,
+		applying INTEGER NOT NULL DEFAULT 0
+	)`,
+	`INSERT INTO sync_local (id, instance) VALUES (1, lower(hex(randomblob(8))))`,
+	// What has been deleted, and the version it was deleted at, so the other
+	// instance can tell a record that was removed from one it has not heard of.
+	`CREATE TABLE sync_tombstones (
+		kind       TEXT NOT NULL,
+		key        TEXT NOT NULL,
+		vv         TEXT NOT NULL,
+		label      TEXT NOT NULL DEFAULT '',
+		deleted_at TEXT NOT NULL DEFAULT (datetime('now')),
+		PRIMARY KEY (kind, key)
+	)`,
+	// Records both instances changed while out of touch, as of the last sync:
+	// the other side's copy (empty where it deleted the record) is kept here
+	// until somebody says which to keep.
+	`CREATE TABLE sync_conflicts (
+		kind     TEXT NOT NULL,
+		key      TEXT NOT NULL,
+		label    TEXT NOT NULL DEFAULT '',
+		theirs   TEXT NOT NULL DEFAULT '',
+		their_vv TEXT NOT NULL,
+		PRIMARY KEY (kind, key)
+	)`,
+	`UPDATE hosts SET uid = lower(hex(randomblob(16))), vv = json_object((SELECT instance FROM sync_local), 1)`,
+	`UPDATE apps SET uid = lower(hex(randomblob(16))), vv = json_object((SELECT instance FROM sync_local), 1)`,
+	`UPDATE installations SET vv = json_object((SELECT instance FROM sync_local), 1)`,
+	// The triggers are what keeps the versions honest: every path that writes
+	// a host, an app or an installation is counted without having to remember
+	// to, including the ones not written yet.
+	`CREATE TRIGGER hosts_sync_insert AFTER INSERT ON hosts WHEN NEW.uid = '' BEGIN
+		UPDATE hosts SET uid = lower(hex(randomblob(16))), vv = json_object((SELECT instance FROM sync_local), 1) WHERE id = NEW.id;
+	END`,
+	`CREATE TRIGGER hosts_sync_update AFTER UPDATE OF name, address, port, username ON hosts
+	WHEN (SELECT applying FROM sync_local) = 0 AND (OLD.name IS NOT NEW.name OR OLD.address IS NOT NEW.address OR OLD.port IS NOT NEW.port OR OLD.username IS NOT NEW.username) BEGIN
+		UPDATE hosts SET vv = json_set(vv, '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(vv, '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1) WHERE id = NEW.id;
+	END`,
+	`CREATE TRIGGER hosts_sync_delete AFTER DELETE ON hosts WHEN (SELECT applying FROM sync_local) = 0 AND OLD.uid != '' BEGIN
+		INSERT OR REPLACE INTO sync_tombstones (kind, key, vv, label)
+		VALUES ('host', OLD.uid, json_set(OLD.vv, '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(OLD.vv, '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1), OLD.name);
+	END`,
+	`CREATE TRIGGER apps_sync_insert AFTER INSERT ON apps WHEN NEW.uid = '' BEGIN
+		UPDATE apps SET uid = lower(hex(randomblob(16))), vv = json_object((SELECT instance FROM sync_local), 1) WHERE id = NEW.id;
+	END`,
+	`CREATE TRIGGER apps_sync_update AFTER UPDATE OF name, description, install_command, uninstall_command, params, health_type, health_target, forward_port, forward_target_port ON apps
+	WHEN (SELECT applying FROM sync_local) = 0 AND (OLD.name IS NOT NEW.name OR OLD.description IS NOT NEW.description OR OLD.install_command IS NOT NEW.install_command OR OLD.uninstall_command IS NOT NEW.uninstall_command OR OLD.params IS NOT NEW.params OR OLD.health_type IS NOT NEW.health_type OR OLD.health_target IS NOT NEW.health_target OR OLD.forward_port IS NOT NEW.forward_port OR OLD.forward_target_port IS NOT NEW.forward_target_port) BEGIN
+		UPDATE apps SET vv = json_set(vv, '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(vv, '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1) WHERE id = NEW.id;
+	END`,
+	`CREATE TRIGGER apps_sync_delete AFTER DELETE ON apps WHEN (SELECT applying FROM sync_local) = 0 AND OLD.uid != '' BEGIN
+		INSERT OR REPLACE INTO sync_tombstones (kind, key, vv, label)
+		VALUES ('app', OLD.uid, json_set(OLD.vv, '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(OLD.vv, '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1), OLD.name);
+	END`,
+	// An installation made again after it was removed carries on from the
+	// version it was removed at, or the removal would look like the newer news.
+	`CREATE TRIGGER installations_sync_insert AFTER INSERT ON installations WHEN NEW.vv = '{}' BEGIN
+		UPDATE installations SET vv = json_set(COALESCE((SELECT vv FROM sync_tombstones WHERE kind = 'installation' AND key = (SELECT a.uid || '/' || h.uid FROM apps a, hosts h WHERE a.id = NEW.app_id AND h.id = NEW.host_id)), '{}'), '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(COALESCE((SELECT vv FROM sync_tombstones WHERE kind = 'installation' AND key = (SELECT a.uid || '/' || h.uid FROM apps a, hosts h WHERE a.id = NEW.app_id AND h.id = NEW.host_id)), '{}'), '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1) WHERE id = NEW.id;
+		DELETE FROM sync_tombstones WHERE kind = 'installation' AND key = (SELECT a.uid || '/' || h.uid FROM apps a, hosts h WHERE a.id = NEW.app_id AND h.id = NEW.host_id);
+	END`,
+	`CREATE TRIGGER installations_sync_update AFTER UPDATE OF params ON installations
+	WHEN (SELECT applying FROM sync_local) = 0 AND OLD.params IS NOT NEW.params BEGIN
+		UPDATE installations SET vv = json_set(vv, '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(vv, '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1) WHERE id = NEW.id;
+	END`,
+	// One that goes because its host or its app went leaves nothing of its
+	// own: the host's or the app's removal says it, and by the time this runs
+	// there is no longer a uid to file it under.
+	`CREATE TRIGGER installations_sync_delete AFTER DELETE ON installations WHEN (SELECT applying FROM sync_local) = 0 BEGIN
+		INSERT OR REPLACE INTO sync_tombstones (kind, key, vv, label)
+		SELECT 'installation', a.uid || '/' || h.uid, json_set(OLD.vv, '$."' || (SELECT instance FROM sync_local) || '"', COALESCE(json_extract(OLD.vv, '$."' || (SELECT instance FROM sync_local) || '"'), 0) + 1), a.name || ' on ' || h.name
+		FROM apps a, hosts h WHERE a.id = OLD.app_id AND h.id = OLD.host_id;
+	END`,
 }
 
 // DB wraps the SQLite handle.

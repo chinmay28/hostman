@@ -456,7 +456,9 @@ func TestUpgradesFromEveryShippedOrder(t *testing.T) {
 	canSleep := migrations[index("ADD COLUMN can_sleep")]
 	wakeMAC := migrations[index("ADD COLUMN wake_mac")]
 	addresses := index("ADD COLUMN addresses")
-	withoutAddresses := join(migrations[:addresses], migrations[addresses+1:])
+	// Addresses was the last migration there was when these orders shipped;
+	// what has been added since came after all of them.
+	withoutAddresses := join(migrations[:addresses])
 
 	shipped := map[string][]string{
 		"port forwarding, before sleep":         join(base, forward),
@@ -774,6 +776,27 @@ func TestMigrationsAreOnlyAppended(t *testing.T) {
 		"ALTER TABLE hosts ADD COLUMN down_noted_at",
 		"CREATE TABLE power_schedules",
 		"ALTER TABLE hosts ADD COLUMN addresses",
+		"ALTER TABLE hosts ADD COLUMN uid",
+		"ALTER TABLE hosts ADD COLUMN vv",
+		"ALTER TABLE apps ADD COLUMN uid",
+		"ALTER TABLE apps ADD COLUMN vv",
+		"ALTER TABLE installations ADD COLUMN vv",
+		"CREATE TABLE sync_local",
+		"INSERT INTO sync_local",
+		"CREATE TABLE sync_tombstones",
+		"CREATE TABLE sync_conflicts",
+		"UPDATE hosts SET",
+		"UPDATE apps SET",
+		"UPDATE installations SET",
+		"CREATE TRIGGER hosts_sync_insert",
+		"CREATE TRIGGER hosts_sync_update",
+		"CREATE TRIGGER hosts_sync_delete",
+		"CREATE TRIGGER apps_sync_insert",
+		"CREATE TRIGGER apps_sync_update",
+		"CREATE TRIGGER apps_sync_delete",
+		"CREATE TRIGGER installations_sync_insert",
+		"CREATE TRIGGER installations_sync_update",
+		"CREATE TRIGGER installations_sync_delete",
 	}
 	for i, want := range shipped {
 		if i >= len(migrations) {

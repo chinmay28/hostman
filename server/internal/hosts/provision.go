@@ -8,6 +8,7 @@ import (
 
 	"github.com/chinmay28/hostman/server/internal/sshx"
 	"github.com/chinmay28/hostman/server/internal/store"
+	"golang.org/x/crypto/ssh"
 )
 
 // Provisioning is the one-time setup that a host otherwise needs done by hand:
@@ -210,4 +211,37 @@ func commandError(res *sshx.Result) string {
 		}
 	}
 	return fmt.Sprintf("the command failed with exit code %d", res.ExitCode)
+}
+
+// AuthorizeKey adds another SSH public key to the host's authorized_keys,
+// over a connection made with HostMan's own. It is how an instance that can
+// already reach a host lets in the HostMan it syncs with, which has just been
+// told the host exists and holds a different key. Like the rest of
+// provisioning it is safe to repeat: a key already there is left alone.
+//
+// key is an authorized_keys line. It is parsed and written back out before it
+// goes anywhere, so what lands in the file is a key and nothing else.
+func (s *Service) AuthorizeKey(ctx context.Context, h *store.Host, key string) error {
+	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(key))
+	if err != nil {
+		return fmt.Errorf("not an SSH public key: %w", err)
+	}
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
+	if comment = strings.TrimSpace(comment); comment != "" && !strings.ContainsAny(comment, "\r\n") {
+		line += " " + comment
+	}
+
+	client, err := s.Connect(ctx, h)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	out, err := client.Run(ctx, fmt.Sprintf(authorizeScript, sshx.Quote(line)))
+	if err != nil {
+		return err
+	}
+	if out.ExitCode != 0 {
+		return errors.New(commandError(out))
+	}
+	return nil
 }

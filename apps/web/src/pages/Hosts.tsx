@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { HostMeters } from '../components/host'
 import { TabPage } from '../components/Layout'
+import { SyncPrompt } from '../components/sync'
 import { HomeBadge, HostBadge } from '../components/status'
 import { HostTools } from '../components/tools'
 import { Empty, Loading, useLoader } from '../components/ui'
@@ -17,6 +18,7 @@ export default function Hosts() {
 
   return (
     <TabPage>
+      <SyncPrompt />
       <Loading error={error} offline={offline} hasData={!!data} />
       {!data && loading && <div className="empty">Loading…</div>}
 

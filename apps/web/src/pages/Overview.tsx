@@ -4,6 +4,7 @@ import { api } from '../api'
 import { HostMeters } from '../components/host'
 import { LaunchButton } from '../components/launch'
 import { TabPage } from '../components/Layout'
+import { SyncPrompt } from '../components/sync'
 import { HomeBadge, HostBadge } from '../components/status'
 import { Empty, Loading, useLoader } from '../components/ui'
 import { ago, ports } from '../lib/format'
@@ -16,6 +17,7 @@ export default function Overview() {
 
   return (
     <TabPage>
+      <SyncPrompt />
       <Loading error={error} offline={offline} hasData={!!data} />
       {!data && loading && <div className="empty">Loading…</div>}
 
