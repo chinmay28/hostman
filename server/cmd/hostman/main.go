@@ -25,6 +25,7 @@ import (
 	"github.com/chinmay28/hostman/server/internal/hostenv"
 	"github.com/chinmay28/hostman/server/internal/hostops"
 	"github.com/chinmay28/hostman/server/internal/hosts"
+	"github.com/chinmay28/hostman/server/internal/peersync"
 	"github.com/chinmay28/hostman/server/internal/powersched"
 	"github.com/chinmay28/hostman/server/internal/selfhost"
 	"github.com/chinmay28/hostman/server/internal/shell"
@@ -146,6 +147,16 @@ func run() error {
 		Self: self, Version: appVersion(), SelfRef: *ref, ManagedBy: *managedBy,
 		Forwards: forwards, Port: portNumber(*addr),
 	}
+
+	// Another HostMan this one keeps the same hosts and apps as, if it has
+	// been given one; with none, this only answers one that calls.
+	apiSrv.Sync = &peersync.Service{
+		DB: db, Name: serverName(*name), Hosts: hostSvc, Log: log,
+		PublicKey: func() string { return hostSvc.Identity().AuthorizedKey() },
+		OnApplied: apiSrv.SyncApplied,
+		Client:    &http.Client{Timeout: time.Minute},
+	}
+	go apiSrv.Sync.Run(ctx)
 
 	// Hosts with a sleep and wake schedule are sent down and brought back as
 	// their times come round, by the same means as the buttons on their page.

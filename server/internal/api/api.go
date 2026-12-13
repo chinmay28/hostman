@@ -15,6 +15,7 @@ import (
 	"github.com/chinmay28/hostman/server/internal/forward"
 	"github.com/chinmay28/hostman/server/internal/hostops"
 	"github.com/chinmay28/hostman/server/internal/hosts"
+	"github.com/chinmay28/hostman/server/internal/peersync"
 	"github.com/chinmay28/hostman/server/internal/shell"
 	"github.com/chinmay28/hostman/server/internal/store"
 )
@@ -64,6 +65,9 @@ type Server struct {
 	// Port is the port HostMan's own web server listens on, which no app may
 	// claim for a forward. Zero skips the check.
 	Port int
+	// Sync keeps this HostMan and another holding the same hosts and apps;
+	// nil turns the sync endpoints off.
+	Sync *peersync.Service
 }
 
 // Routes returns the API mux, to be mounted under /api/.
@@ -213,6 +217,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/self/update", s.handleSelfUpdate)
 
 	mux.HandleFunc("GET /api/overview", s.handleOverview)
+
+	// Syncing with another HostMan: the first five are for Settings, the last
+	// is what the other instance calls.
+	mux.HandleFunc("GET /api/sync", s.handleSyncStatus)
+	mux.HandleFunc("PUT /api/sync/peer", s.handleSyncPair)
+	mux.HandleFunc("DELETE /api/sync/peer", s.handleSyncUnpair)
+	mux.HandleFunc("POST /api/sync/run", s.handleSyncRun)
+	mux.HandleFunc("POST /api/sync/resolve", s.handleSyncResolve)
+	mux.HandleFunc("POST "+peersync.ExchangePath, s.handleSyncExchange)
 
 	return mux
 }

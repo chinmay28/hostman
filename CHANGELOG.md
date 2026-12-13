@@ -14,6 +14,21 @@ it to the version when cutting the release.
 
 ## Unreleased
 
+### Sync
+
+- **Two HostMans can be kept the same.** Settings has a new *Sync with another
+  HostMan*: give either one the other's address (and PIN) and both end up with
+  the same hosts, apps and installations, and stay that way. Each keeps working
+  by itself while the other is off and catches up when it is back.
+- **A change made on both is asked about.** If the same host, app or
+  installation was changed on both before they next spoke — or changed on one
+  and deleted on the other — nothing is overwritten: both show the two versions
+  until you choose one, on either.
+- Each HostMan keeps its own SSH key and adds the other's public key to the
+  hosts it can reach, so a HostMan you sync with can run commands on your
+  hosts. Status, telemetry, health checks, deployment logs and sleep schedules
+  stay per-HostMan. See *Syncing two HostMans* in the README.
+
 ### Updating
 
 - **Updating an existing install no longer fails and rolls back.**

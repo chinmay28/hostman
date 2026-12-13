@@ -185,3 +185,15 @@ func TestCommandErrorPrefersTheLastStderrLine(t *testing.T) {
 		})
 	}
 }
+
+// What is written into authorized_keys has to be a key: the line comes from
+// another HostMan over the network.
+func TestAuthorizeKeyRefusesWhatIsNotAKey(t *testing.T) {
+	svc := &Service{}
+	for _, bad := range []string{"", "not a key", "ssh-ed25519 AAAA\ncommand=\"x\" ssh-ed25519 AAAA"} {
+		if err := svc.AuthorizeKey(context.Background(), &store.Host{}, bad); err == nil ||
+			!strings.Contains(err.Error(), "not an SSH public key") {
+			t.Errorf("AuthorizeKey(%q) = %v", bad, err)
+		}
+	}
+}

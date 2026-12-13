@@ -3,14 +3,21 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { TabPage } from '../components/Layout'
 import { HomeBadge, HostBadge } from '../components/status'
+import { SyncCard } from '../components/sync'
 import { Banner, Card, Copyable, Field, Loading, SectionTitle, Sheet, useLoader } from '../components/ui'
 import { nativeApp } from '../lib/nativeApp'
-import type { SelfInfo } from '../types'
+import type { SelfInfo, SyncStatus } from '../types'
 
 export default function Settings() {
   const { data, error, offline, reload } = useLoader(() => api.sshKey(), [])
   // Refreshed on a timer so a running update surfaces without a manual reload.
   const { data: self, reload: reloadSelf } = useLoader(() => api.self(), [], 5000)
+  // Refreshed too: the other HostMan may call, or a conflict turn up, while
+  // this page is open. What an action here returns is shown at once.
+  const { data: polled } = useLoader(() => api.sync(), [], 10000)
+  const [acted, setActed] = useState<SyncStatus | null>(null)
+  useEffect(() => setActed(null), [polled])
+  const sync = acted ?? polled
   const [confirmRotate, setConfirmRotate] = useState(false)
   const [rotating, setRotating] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -38,6 +45,13 @@ export default function Settings() {
 
       <SectionTitle>This machine</SectionTitle>
       {self && <SelfCard info={self} onStarted={reloadSelf} />}
+
+      {sync && (
+        <>
+          <SectionTitle>Sync with another HostMan</SectionTitle>
+          <SyncCard status={sync} onChange={setActed} />
+        </>
+      )}
 
       <SectionTitle>Adding a host</SectionTitle>
       <p className="sub" style={{ margin: '0 4px 12px' }}>

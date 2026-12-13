@@ -896,6 +896,30 @@ export interface SelfInfo {
   managedBy?: string
 }
 
+/** One record both HostMans changed while they were out of touch. */
+export interface SyncConflict {
+  kind: 'host' | 'app' | 'installation'
+  key: string
+  /** The record's name, or "app on host" for an installation. */
+  label: string
+  /** The two copies, field by field. Null where that side deleted it. */
+  mine: Record<string, string> | null
+  theirs: Record<string, string> | null
+}
+
+/** Where syncing with another HostMan stands. */
+export interface SyncStatus {
+  /** The address this HostMan calls; empty where it calls nobody, which is
+   *  also how the one being called looks. */
+  peer: string
+  /** What the HostMan last synced with calls itself. */
+  peerName: string
+  lastSyncAt: string | null
+  /** Why the last call from here failed; empty once one has worked. */
+  lastError: string
+  conflicts: SyncConflict[]
+}
+
 export interface SSHKeyInfo {
   publicKey: string
   fingerprint: string

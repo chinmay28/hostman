@@ -34,6 +34,8 @@ import type {
   ServiceUnit,
   ShellSession,
   SSHKeyInfo,
+  SyncConflict,
+  SyncStatus,
   TorrentDaemon,
   Uploaded,
   VMAction,
@@ -510,4 +512,20 @@ export const api = {
 
   sshKey: () => request<SSHKeyInfo>('/api/settings/ssh'),
   rotateSSHKey: () => request<SSHKeyInfo>('/api/settings/ssh/rotate', { method: 'POST' }),
+
+  /** Syncing with another HostMan: where it stands, and what is waiting to
+   *  be settled. */
+  sync: () => request<SyncStatus>('/api/sync'),
+  /** Point this HostMan at another. Answers once a first sync has worked. */
+  syncPair: (address: string, pin: string) =>
+    request<SyncStatus>('/api/sync/peer', { method: 'PUT', ...json({ address, pin }) }),
+  /** Stop calling the other one. Nothing either holds is removed. */
+  syncUnpair: () => request<SyncStatus>('/api/sync/peer', { method: 'DELETE' }),
+  syncNow: () => request<SyncStatus>('/api/sync/run', { method: 'POST' }),
+  /** Settle a conflict by keeping this HostMan's copy or the other's. */
+  syncResolve: (conflict: SyncConflict, keep: 'mine' | 'theirs') =>
+    request<SyncStatus>('/api/sync/resolve', {
+      method: 'POST',
+      ...json({ kind: conflict.kind, key: conflict.key, keep }),
+    }),
 }

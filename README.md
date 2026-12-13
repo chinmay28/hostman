@@ -90,6 +90,41 @@ not report itself as "Not responding" while it is the thing restarting. After a
 deployment, a health check retries for a minute before calling anything
 unhealthy, which is what a service that restarts needs.
 
+## Syncing two HostMans
+
+Two HostMans — one on a Pi and one on a phone, say, or one at each end of the
+house — can be kept holding the same hosts, apps and installations. In
+**Settings → Sync with another HostMan** on either one, give the other's address
+and its PIN if it has one. That one then calls the other every half minute;
+the other needs nothing set.
+
+**Each is whole by itself.** Both have their own database and neither depends on
+the other being up. Add a host, edit an app or deploy something while the other
+is switched off, and it arrives there at the first sync after it is back —
+whichever of the two was away, and whichever of them was changed.
+
+**A conflict is asked about, never guessed.** Where the same host, app or
+installation was changed on both before they were next in touch — or changed on
+one and deleted on the other — neither copy is overwritten. Both HostMans show
+the two versions side by side, at the top of every tab and in Settings, until
+you pick one on either; the choice then reaches the other by itself. Changes to
+different things never conflict, and neither does making the same change twice.
+
+What is shared is what you entered: a host's name, address, port and user, an
+app's definition, and which app is on which host with what parameters. What each
+HostMan finds out for itself stays its own — whether a host is online, its
+telemetry, health checks, deployment logs, sleep schedules — and so does the app
+that updates HostMan, which is about one machine. The machine a HostMan runs on
+appears on the other under its network address rather than `127.0.0.1`, and can
+only be removed from its own HostMan.
+
+**Each HostMan keeps its own SSH key**, so no private key crosses the network.
+Instead each adds the other's public key to the hosts it can already reach, which
+is what lets the other one in to the hosts it has just been told about. It
+follows that anyone who can use one HostMan of a pair can run commands on the
+other's hosts: pair only HostMans you would trust with each other's machines.
+Stopping the sync leaves those keys where they are.
+
 ## Adding a host
 
 HostMan generates its own ed25519 keypair on first run and keeps it in its
