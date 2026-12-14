@@ -586,3 +586,54 @@ func TestSyncDeletingAHostTakesItsInstallations(t *testing.T) {
 	}
 	sameShared(t, a, b)
 }
+
+// A conflict settled differently on each side before they next speak must be
+// asked about again: the two picks are themselves two changes made apart.
+func TestSyncConflictSettledDifferentlyOnEachSideIsAskedAgain(t *testing.T) {
+	ctx := context.Background()
+	a, b := testDB(t), testDB(t)
+	app := addApp(t, a, "pihole", "v1")
+	exchange(t, a, b)
+	other := appNamed(t, b, "pihole")
+
+	app.InstallCommand = "from a"
+	if err := a.UpdateApp(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	other.InstallCommand = "from b"
+	if err := b.UpdateApp(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	exchange(t, a, b)
+
+	// Each keeps its own copy.
+	for _, db := range []*DB{a, b} {
+		c := conflicts(t, db)[0]
+		if _, err := db.ResolveSyncConflict(ctx, c.Kind, c.Key, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exchange(t, a, b)
+	if len(conflicts(t, a)) != 1 || len(conflicts(t, b)) != 1 {
+		t.Fatalf("differing picks were not asked about again: a has %d, b has %d",
+			len(conflicts(t, a)), len(conflicts(t, b)))
+	}
+
+	// Both now pick a's: the same pick twice is not a conflict.
+	ca := conflicts(t, a)[0]
+	if _, err := a.ResolveSyncConflict(ctx, ca.Kind, ca.Key, false); err != nil {
+		t.Fatal(err)
+	}
+	cb := conflicts(t, b)[0]
+	if _, err := b.ResolveSyncConflict(ctx, cb.Kind, cb.Key, true); err != nil {
+		t.Fatal(err)
+	}
+	exchange(t, a, b)
+	if len(conflicts(t, a))+len(conflicts(t, b)) != 0 {
+		t.Fatal("the same pick on both sides was asked about")
+	}
+	if appNamed(t, b, "pihole").InstallCommand != "from a" {
+		t.Fatal("b did not end with the copy both kept")
+	}
+	sameShared(t, a, b)
+}

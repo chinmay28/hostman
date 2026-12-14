@@ -788,7 +788,11 @@ func (m *merger) noteConflict(kind, key, label, theirs string, vv VV) error {
 	return err
 }
 
-// resolve keeps one side of a conflict, at a version that has seen both.
+// resolve keeps one side of a conflict, at a version that has seen both and
+// counts the pick itself as a change made here. Without that count, picks
+// that differ on the two sides would land on one identical version and each
+// side would keep its own for good; with it they are two changes made apart,
+// and are asked about again.
 func resolve[R any](m *merger, o ops[R], local map[string]R, key, theirs string, theirVV VV, keepTheirs bool) error {
 	l, live := local[key]
 	tomb, dead := m.tombs[o.kind+" "+key]
@@ -799,7 +803,7 @@ func resolve[R any](m *merger, o ops[R], local map[string]R, key, theirs string,
 	case dead:
 		mine = tomb.VV
 	}
-	vv := mine.Merge(theirVV)
+	vv := mine.Merge(theirVV).Bump(m.instance)
 
 	if !keepTheirs {
 		if live {
