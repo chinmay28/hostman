@@ -6,8 +6,11 @@ import android.os.Build
 import android.provider.Settings
 import io.github.chinmay28.hostman.core.AppConfig
 import io.github.chinmay28.hostman.core.AppMode
+import io.github.chinmay28.hostman.core.FailoverEvent
+import io.github.chinmay28.hostman.core.FailoverJournal
 import io.github.chinmay28.hostman.core.MachineName
 import io.github.chinmay28.hostman.core.Origin
+import io.github.chinmay28.hostman.core.ServerList
 import io.github.chinmay28.hostman.core.SessionLogin
 
 /**
@@ -24,7 +27,7 @@ class ConfigStore(context: Context) {
             MODE_ON_PHONE -> AppMode.ON_PHONE
             else -> null
         },
-        serverAddress = prefs.getString(KEY_ADDRESS, "") ?: "",
+        servers = servers(),
         localPort = prefs.getString(KEY_PORT, null)?.toIntOrNull() ?: Origin.DEFAULT_PORT,
         shareOnNetwork = prefs.getBoolean(KEY_SHARE, false),
         keepRunning = prefs.getBoolean(KEY_KEEP, false),
@@ -35,13 +38,39 @@ class ConfigStore(context: Context) {
     fun save(c: AppConfig) {
         prefs.edit()
             .putString(KEY_MODE, c.mode?.let(::modeValue))
-            .putString(KEY_ADDRESS, c.serverAddress)
+            .putString(KEY_SERVERS, c.servers.toJson())
+            // The one in use, where a version that kept one address reads it:
+            // going back to such a version still finds its server.
+            .putString(KEY_ADDRESS, c.servers.current?.address.orEmpty())
             .putString(KEY_PORT, c.localPort.toString())
             .putBoolean(KEY_SHARE, c.shareOnNetwork)
             .putBoolean(KEY_KEEP, c.keepRunning)
             .putString(KEY_MACHINE, c.machineName)
             .putString(KEY_PIN, c.pin)
             .apply()
+    }
+
+    /**
+     * The servers of "Connect to a server". A version that kept one address
+     * left it under [KEY_ADDRESS]: it becomes the first and only entry, once,
+     * and nothing else changes.
+     */
+    private fun servers(): ServerList {
+        prefs.getString(KEY_SERVERS, null)?.let { return ServerList.parse(it) }
+        val upgraded = ServerList.upgrade(prefs.getString(KEY_ADDRESS, null))
+        prefs.edit().putString(KEY_SERVERS, upgraded.toJson()).apply()
+        return upgraded
+    }
+
+    /** The last failovers, newest first (core/FailoverJournal); a damaged record reads as empty. */
+    fun journal(): FailoverJournal = FailoverJournal.parse(prefs.getString(KEY_JOURNAL, null))
+
+    fun record(e: FailoverEvent) {
+        prefs.edit().putString(KEY_JOURNAL, journal().add(e).toJson()).apply()
+    }
+
+    fun clearJournal() {
+        prefs.edit().remove(KEY_JOURNAL).apply()
     }
 
     /** The name a network search lists this phone's HostMan as: the person's, else the phone's own. */
@@ -73,6 +102,8 @@ class ConfigStore(context: Context) {
         const val FILE = "hostman"
         const val KEY_MODE = "mode"
         const val KEY_ADDRESS = "server_address"
+        const val KEY_SERVERS = "servers"
+        const val KEY_JOURNAL = "failover_journal"
         const val KEY_PORT = "local_port"
         const val KEY_SHARE = "share_on_network"
         const val KEY_KEEP = "keep_running"

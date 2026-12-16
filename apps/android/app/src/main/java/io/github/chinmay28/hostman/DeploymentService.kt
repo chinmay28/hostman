@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit
  * The deployment itself runs on HostMan, wherever that is; nothing here
  * keeps it alive or could stop it. This only asks
  * `GET /api/deployments/{id}` every few seconds, with the web view's own
- * cookies, of the configured origin alone, and gives up when it ends, is
+ * cookies, of the server it was started on alone (a failover moves the app,
+ * not the deployment), and gives up when it ends, is
  * gone, or HostMan has been out of reach for longer than a self-update
  * takes (core/DeploymentWatch).
  */
@@ -45,7 +46,8 @@ class DeploymentService : Service() {
     @Volatile
     private var foregroundId: Long? = null
 
-    private class Watched(val id: Long, var title: String, val watch: DeploymentWatch) {
+    /** [origin]: the server the deployment is on, fixed when following starts — ids are each server's own. */
+    private class Watched(val id: Long, var title: String, val watch: DeploymentWatch, val origin: Origin?) {
         var next: ScheduledFuture<*>? = null
     }
 
@@ -72,7 +74,7 @@ class DeploymentService : Service() {
             if (title.isNotBlank()) existing.title = title
             return
         }
-        val w = Watched(id, title.ifBlank { getString(R.string.deployment_watching, id) }, DeploymentWatch(startedAt = System.currentTimeMillis()))
+        val w = Watched(id, title.ifBlank { getString(R.string.deployment_watching, id) }, DeploymentWatch(startedAt = System.currentTimeMillis()), ConfigStore(this).load().origin().getOrNull())
         watching[id] = w
         val n = progress(id, w.title, "")
         if (foregroundId == null) promote(id, n) else notify(progressId(id), n)
@@ -81,7 +83,7 @@ class DeploymentService : Service() {
 
     private fun poll(w: Watched) {
         if (watching[w.id] !== w) return
-        val origin = ConfigStore(this).load().origin().getOrNull()
+        val origin = w.origin
         val step = if (origin == null) {
             w.watch.gone()
         } else {
@@ -210,7 +212,8 @@ class DeploymentService : Service() {
         this, resultId(id),
         Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(MainActivity.EXTRA_DEPLOYMENT, id),
+            .putExtra(MainActivity.EXTRA_DEPLOYMENT, id)
+            .putExtra(MainActivity.EXTRA_ORIGIN, watching[id]?.origin?.toString()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

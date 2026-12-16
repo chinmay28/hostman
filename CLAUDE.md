@@ -27,7 +27,7 @@ under `## Unreleased` at the top; the maintainer renames it when releasing.
 ## The Android app
 
 `apps/android` is HostMan's web UI in a web view, plus the real server for
-full-stack mode; `apps/android/README.md` says how and why. Three rules keep
+full-stack mode; `apps/android/README.md` says how and why. Four rules keep
 it working:
 
 - **Decisions live in `:core`** (plain Kotlin, JVM-tested, no Android
@@ -36,7 +36,15 @@ it working:
 - **Switching modes saves the mode and nothing else.** `core/ModeSwitch`
   decides every switch (Settings, the strip above the page, the launcher
   shortcut); leaving the phone stops its server and deletes nothing, and the
-  server address is kept while on the phone.
+  server list (`core/ServerList`, and which entry is in use) is kept while on
+  the phone.
+- **Failover is decided in `core/Failover`**, a policy with no threads or I/O
+  whose every rule is a test (two failed probes in a row, list order, no
+  fail-back); `MainActivity` only runs the timer and the probes. It applies
+  to "Connect to a server" only — the phone's own server is never in the list.
+  A switch recreates the activity, so the origin lock, the bridge and the
+  session (`WebSession.enter`) follow the new origin; never carry one server's
+  page path or cookie to another.
 - **The server stays the same binary everywhere.** What the phone needs —
   `-managed-by`, `-forward-bind`, `-discovery-port`, `-name`,
   `HOSTMAN_DNS_FILE`/`HOSTMAN_DNS`/`HOSTMAN_TZ` (`internal/hostenv`) — is

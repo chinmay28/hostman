@@ -12,6 +12,26 @@ has a `## <version>` heading naming that commit's own version exactly. A push to
 yet released sits under `## Unreleased`, which never matches a version — rename
 it to the version when cutting the release.
 
+## Unreleased
+
+### Android app
+
+- **More than one server.** *Connect to a server* is now a list: add, name,
+  edit, reorder and remove servers in the app's settings (*Servers*), and tap
+  one to use it now. The address you had becomes the first entry by itself.
+- **Automatic failover.** While a server is on screen the app checks its
+  `/api/health` every 15 seconds; after two failed checks in a row (a page
+  that fails to load counts as one) it opens the next server in the list that
+  answers, on its start page. It does not move back by itself — pick the first
+  server again when it is back. With no server answering it keeps trying all
+  of them.
+- **Told when it happens.** Each failover shows a notice in the app and a
+  notification on a new *Server failover* channel (the app asks to notify when
+  you save a second server), and is kept in *Failover history* — the last 20,
+  with when and why.
+- Each server keeps its own sign-in, even two HostMans on one machine; a
+  deployment followed in a notification stays with the server it runs on.
+
 ## v2026.12.107
 
 ### Sync

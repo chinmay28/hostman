@@ -9,7 +9,7 @@ sealed interface ModeChange {
     data object Unavailable : ModeChange
 
     /**
-     * Thin client with no usable server address yet. The mode is still
+     * Thin client with no server in the list yet. The mode is still
      * saved — the other mode's settings are kept either way — but the
      * address has to be asked for before the app can open anything.
      */
@@ -39,7 +39,7 @@ sealed interface SwitchAction {
 sealed interface Place {
     data object Phone : Place
 
-    /** A server elsewhere, named by [label] (see [ModeSwitch.label]). */
+    /** A server elsewhere — the one in use of the list — named by [label] (its name, else [ModeSwitch.label]). */
     data class Server(val label: String) : Place
 
     /** A server, but no address remembered yet. */
@@ -54,7 +54,7 @@ sealed interface Place {
 object ModeSwitch {
     fun check(target: AppMode, config: AppConfig, canRunHere: Boolean): ModeChange = when (target) {
         AppMode.ON_PHONE -> if (canRunHere) ModeChange.Apply else ModeChange.Unavailable
-        AppMode.REMOTE -> if (Origin.parse(config.serverAddress).isSuccess) ModeChange.Apply else ModeChange.NeedsAddress
+        AppMode.REMOTE -> if (config.servers.isEmpty) ModeChange.NeedsAddress else ModeChange.Apply
     }
 
     /** The mode a switch from [current] goes to. */
@@ -81,13 +81,10 @@ object ModeSwitch {
         AppMode.REMOTE -> canRunHere
     }
 
-    /** Where [mode] shows HostMan from, given the remembered settings. */
+    /** Where [mode] shows HostMan from, given the remembered settings: for a server, the one of the list in use. */
     fun place(mode: AppMode, config: AppConfig): Place = when (mode) {
         AppMode.ON_PHONE -> Place.Phone
-        AppMode.REMOTE -> Origin.parse(config.serverAddress).fold(
-            onSuccess = { Place.Server(label(it)) },
-            onFailure = { Place.NoServer },
-        )
+        AppMode.REMOTE -> config.servers.current?.let { Place.Server(it.label) } ?: Place.NoServer
     }
 
     /** What the strip says the app is showing now (null before the first screen). */
