@@ -9,6 +9,8 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
@@ -35,13 +37,18 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.snackbar.Snackbar
 import io.github.chinmay28.hostman.core.AcceptTypes
 import io.github.chinmay28.hostman.core.AppConfig
 import io.github.chinmay28.hostman.core.AppMode
+import io.github.chinmay28.hostman.core.Failover
+import io.github.chinmay28.hostman.core.FailoverStep
 import io.github.chinmay28.hostman.core.ModeSwitch
 import io.github.chinmay28.hostman.core.Navigation
 import io.github.chinmay28.hostman.core.NavigationPolicy
 import io.github.chinmay28.hostman.core.Origin
+import io.github.chinmay28.hostman.core.ProbeResult
+import io.github.chinmay28.hostman.core.ServerProbe
 import io.github.chinmay28.hostman.core.ServerState
 import io.github.chinmay28.hostman.core.SwitchAction
 import kotlin.concurrent.thread
@@ -85,6 +92,19 @@ class MainActivity : AppCompatActivity() {
 
     /** Whether the server on the phone has been down since the page was last signed in. */
     private var serverWasDown = true
+
+    /** "Connect to a server": when to give up on the server in use, and for which (core/Failover). */
+    private var failover: Failover? = null
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            failover?.let { step(it, it.tick()) }
+            ticker.postDelayed(this, Failover.INTERVAL_MS)
+        }
+    }
+
+    /** A failover notice to show once this screen is back, after the switch recreated it. */
+    private var pendingNotice: String? = null
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val cb = pendingFiles ?: return@registerForActivityResult
@@ -177,7 +197,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
         origin = o
+        // A deployment notification from another server than this one: its
+        // id would name something else here.
+        if (intent?.getStringExtra(EXTRA_ORIGIN)?.let { it != o.toString() } == true) pendingDeployment = 0
+        // A cookie is the host's: keep another HostMan on this host from
+        // seeing this one's session, and this one from seeing its.
+        WebSession.enter(o)
         setUpWebView(o)
+        if (config.mode == AppMode.REMOTE) failover = Failover(config.servers)
+        savedInstanceState?.getString(STATE_NOTICE)?.let { showNotice(it) }
 
         when (config.mode) {
             AppMode.ON_PHONE -> startOnPhone()
@@ -194,9 +222,26 @@ class MainActivity : AppCompatActivity() {
         }
         val id = intent.getLongExtra(EXTRA_DEPLOYMENT, 0)
         val o = origin
-        if (id > 0 && o != null && ::web.isInitialized) {
+        val sameServer = intent.getStringExtra(EXTRA_ORIGIN)?.let { it == o.toString() } ?: true
+        if (id > 0 && o != null && sameServer && ::web.isInitialized) {
             if (loaded) web.loadUrl(o.url("/deployments/$id")) else pendingDeployment = id
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Probed only while a server is on screen, never in the background.
+        if (failover != null) ticker.postDelayed(tick, Failover.INTERVAL_MS)
+    }
+
+    override fun onStop() {
+        ticker.removeCallbacks(tick)
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingNotice?.let { outState.putString(STATE_NOTICE, it) }
     }
 
     override fun onResume() {
@@ -330,8 +375,75 @@ class MainActivity : AppCompatActivity() {
                 LocalServer.restart(this)
             }
             config.mode == AppMode.ON_PHONE -> signInThenLoad()
-            else -> load()
+            else -> {
+                load()
+                // Nothing answered lately: look at every server now, not in 15 s.
+                failover?.let { if (it.noneReachable) step(it, it.tick()) }
+            }
         }
+    }
+
+    // --- failover between the servers of "Connect to a server" ---
+
+    /** Does what the policy [f] asked for; the probing off the main thread, the answer back on it. */
+    private fun step(f: Failover, s: FailoverStep) {
+        if (failover !== f || isFinishing || isDestroyed) return
+        val entries = config.servers.entries
+        when (s) {
+            FailoverStep.Wait -> Unit
+            FailoverStep.ProbeActive -> {
+                val o = entries[f.active].origin
+                thread(name = "hostman-probe") {
+                    val r = ServerProbe.probe(o)
+                    runOnUiThread { step(f, f.activeResult(r)) }
+                }
+            }
+            is FailoverStep.Search -> thread(name = "hostman-failover") {
+                val results = mutableListOf<Pair<Int, ProbeResult>>()
+                for (i in s.candidates) {
+                    val r = ServerProbe.probe(entries[i].origin)
+                    results += i to r
+                    if (r is ProbeResult.Healthy) break
+                }
+                runOnUiThread { step(f, f.searchResult(results)) }
+            }
+            is FailoverStep.SwitchTo -> {
+                val from = config.servers.current?.label.orEmpty()
+                val to = entries[s.index].label
+                store.save(config.copy(servers = config.servers.use(s.index)))
+                s.event?.let {
+                    store.record(it)
+                    val text = getString(R.string.failover_switched, from, to)
+                    FailoverNotice.post(this, text)
+                    pendingNotice = text
+                }
+                // The new server's start page: a deployment id from the old
+                // one would name something else there.
+                pendingDeployment = 0
+                intent?.removeExtra(EXTRA_DEPLOYMENT)
+                recreate()
+            }
+            is FailoverStep.NoneReachable -> {
+                if (config.servers.size < 2) return
+                loaded = false
+                showProblem(getString(R.string.cannot_reach, origin?.toString().orEmpty()), getString(R.string.failover_none_detail), retry = true)
+                s.event?.let {
+                    store.record(it)
+                    val text = getString(R.string.failover_none, config.servers.current?.label.orEmpty())
+                    FailoverNotice.post(this, text)
+                    showNotice(text)
+                }
+            }
+            FailoverStep.Recovered -> if (!loaded) load()
+        }
+    }
+
+    /** The in-app half of a failover announcement, with the way to the history. */
+    private fun showNotice(text: String) {
+        pendingNotice = null
+        Snackbar.make(findViewById(R.id.root), text, NOTICE_MS)
+            .setAction(R.string.failover_history) { startActivity(Intent(this, FailoverHistoryActivity::class.java)) }
+            .show()
     }
 
     /**
@@ -412,6 +524,9 @@ class MainActivity : AppCompatActivity() {
                 if (!request.isForMainFrame) return
                 loaded = false
                 showProblem(getString(R.string.cannot_reach, o.toString()), error.description?.toString(), retry = true)
+                // A network failure, not an answer from HostMan: one failed
+                // probe, and another at once.
+                failover?.let { step(it, it.loadFailed(ServerProbe.webViewReason(error.errorCode, error.description?.toString()))) }
             }
 
             @SuppressLint("WebViewClientOnReceivedSslError")
@@ -580,6 +695,12 @@ class MainActivity : AppCompatActivity() {
     companion object {
         /** A deployment id: open its page (DeploymentService's notifications). */
         const val EXTRA_DEPLOYMENT = "io.github.chinmay28.hostman.DEPLOYMENT"
+
+        /** The origin [EXTRA_DEPLOYMENT] is on: a deployment of another server is not opened here. */
+        const val EXTRA_ORIGIN = "io.github.chinmay28.hostman.ORIGIN"
+
+        private const val STATE_NOTICE = "failover_notice"
+        private const val NOTICE_MS = 10_000
 
         /** Switch to the mode named by [EXTRA_TARGET] (an [AppMode] name): the launcher shortcut. */
         const val ACTION_SWITCH = "io.github.chinmay28.hostman.SWITCH_MODE"

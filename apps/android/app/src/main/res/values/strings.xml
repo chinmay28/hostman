@@ -73,7 +73,6 @@
     <string name="pref_cat_remote">Server on another machine</string>
     <string name="pref_address">Server address</string>
     <string name="pref_find">Find servers on this network</string>
-    <string name="pref_find_summary">Lists the HostMan servers that answer on this Wi-Fi.</string>
     <string name="pref_cat_phone">HostMan on this phone</string>
     <string name="pref_port">Port</string>
     <string name="pref_share">Serve other devices on this network</string>
@@ -98,6 +97,44 @@
     <string name="pref_data_summary">In this app\'s private storage, with its SSH key. Uninstalling the app deletes both: the hosts you set up will need the new key that a reinstall makes.</string>
     <string name="pref_notify">Follow deployments in a notification</string>
     <string name="pref_notify_summary">A deployment you start or open keeps a notification with its latest output, and says how it ended, after you leave the app.</string>
+
+    <!-- Servers: "Connect to a server" as a list, and failover between them -->
+    <string name="pref_servers">Servers</string>
+    <plurals name="pref_servers_summary">
+        <item quantity="one">%1$d server · using %2$s</item>
+        <item quantity="other">%1$d servers · using %2$s. If it stops answering, the app moves to the next that does.</item>
+    </plurals>
+    <string name="pref_servers_none">None yet. Add the HostMan this phone should open.</string>
+    <string name="servers_title">Servers</string>
+    <string name="servers_intro">The app opens the server marked in use. If it stops answering, the app moves to the first one below it that does, in this order, and tells you. It does not move back by itself: tap a server to use it again.</string>
+    <string name="servers_empty">No servers yet.</string>
+    <string name="servers_add">Add server</string>
+    <string name="servers_edit">Edit</string>
+    <string name="servers_save">Save</string>
+    <string name="servers_use">Use now</string>
+    <string name="servers_move_up">Move up</string>
+    <string name="servers_move_down">Move down</string>
+    <string name="servers_remove">Remove</string>
+    <string name="servers_remove_confirm">Remove %1$s from the list? Nothing on the server changes.</string>
+    <string name="servers_use_phone">Run on this phone</string>
+    <string name="servers_in_use">In use</string>
+    <string name="servers_position">%1$d.</string>
+    <string name="servers_name_hint">Name (optional)</string>
+    <string name="channel_failover">Server failover</string>
+    <string name="failover_switched">Couldn\'t reach %1$s — switched to %2$s</string>
+    <string name="failover_none">Couldn\'t reach %1$s — no server in the list answered</string>
+    <string name="failover_none_detail">No server in the list answers. The app keeps trying all of them every 15 seconds and opens the first that does.</string>
+    <string name="failover_history">History</string>
+    <string name="failover_history_title">Failover history</string>
+    <string name="failover_history_empty">The app has not had to move to another server.</string>
+    <string name="failover_history_switched">Couldn\'t reach %1$s — switched to %2$s</string>
+    <string name="failover_history_none">Couldn\'t reach %1$s — no server answered</string>
+    <string name="failover_history_reason">Why: %1$s</string>
+    <string name="failover_clear">Clear</string>
+    <string name="failover_clear_confirm">Clear the failover history?</string>
+    <string name="failover_permission_why">With two servers, the app can move to the other when one stops answering. Allow notifications to hear about it when it does.</string>
+    <string name="failover_permission_ok">Continue</string>
+    <string name="failover_permission_no">Not now</string>
 
     <string name="status_stopped">Stopped</string>
     <string name="status_starting">Starting…</string>

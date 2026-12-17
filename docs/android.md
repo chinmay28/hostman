@@ -50,6 +50,61 @@ The app asks where HostMan runs.
 
 The app's version is under **Continue**; the developer badge is at the bottom.
 
+More servers are added later, in the app's settings under **Servers** (see
+[More than one server](#more-than-one-server)).
+
+## More than one server
+
+*Connect to a server* holds a list of servers, not just one — two HostMans
+[kept in sync](../README.md#syncing-two-hostmans) hold the same hosts and apps, so either can serve
+the phone. Open **App settings → Servers**:
+
+- **Add server** takes an address (read exactly as on the first screen) and an
+  optional name to show instead of the host; **Find on this network** fills
+  one in from the search. The same server twice — `nakedpi.local` and
+  `http://nakedpi.local:8899` are the same — is refused.
+- Tap a server to **Use now**, **Edit**, **Move up**, **Move down** or
+  **Remove** it. The one marked **In use** is the one the app opens. The last
+  server cannot be removed while the app connects to a server; switch to this
+  phone first (the dialog offers it where the phone can run HostMan).
+- The order is the order failover follows.
+
+An app updated from a version with one address finds that address as the
+first and only server, in use.
+
+### Failover
+
+While a server is on screen, the app asks its `/api/health` every 15 seconds
+(5 seconds to connect, 5 to answer). A page that fails to load — no network
+route, refused, timed out, name not found; not an error page from HostMan —
+counts as one failed check and asks again at once. After **two failed checks in
+a row**, the app tries the other servers in list order and opens the first
+that answers, on its start page (a page of one server would name something
+else on another). The list's order does not change.
+
+- **You are told.** A notice at the bottom of the screen — *Couldn't reach
+  nakedpi.local — switched to backup* — with **History**, and the same as a
+  notification on the *Server failover* channel; tapping it opens the app.
+  Android 13 and later ask for permission to notify when you save a second
+  server; without it the notice in the app still shows.
+- **Nothing answers?** The app stays where it is with *Cannot reach* and
+  **Retry**, says so once, and keeps trying every server every 15 seconds; the
+  first to answer is opened.
+- **It does not move back by itself.** When the first server returns, the app
+  stays on the one it moved to, rather than reload the page under you: tap the
+  first one in **Servers → Use now** to go back.
+- **Failover history** (from the *Servers* screen, or the notice) lists the
+  last 20 failovers, newest first: when, from which server to which, and why
+  (*timed out*, *connection refused*, *name not found*, *HTTP 503*, *not a
+  HostMan server*). **Clear** empties it. Choosing a server yourself is not a
+  failover and is not listed.
+
+Checks run only while the app is open on a server — never in the background,
+and never when HostMan runs on this phone. Each server keeps its own sign-in:
+a server with a PIN asks for it the first time the app moves to it, and two
+HostMans on one machine (different ports) never see each other's session. A
+deployment followed in a notification stays with the server it runs on.
+
 ## Following a deployment
 
 Open a deployment that is running — start one, or tap it in an app's history —
@@ -76,8 +131,9 @@ HostMan itself the line has no Switch and the icon no shortcut.
 Each mode keeps what it had: switching to a server stops HostMan on the phone
 but deletes nothing, and switching back starts it again with its hosts and key
 as you left them; the server's address is remembered while you are on the
-phone. If no server has been chosen yet, Switch opens the address screen —
-type one or **Find on this network** — and Back leaves you on the phone.
+phone — the whole list, and which one was in use. If no server has been chosen
+yet, Switch opens the address screen — type one or **Find on this network** —
+and Back leaves you on the phone.
 
 ## Settings
 
@@ -87,8 +143,8 @@ whatever the server offers.
 
 | Setting | Mode | What it does |
 |---|---|---|
-| Run HostMan on this phone | both | Full stack on, thin client off. If no server address is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
-| Server address, Find servers | thin client | Which HostMan the app opens. |
+| Run HostMan on this phone | both | Full stack on, thin client off. If no server is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
+| Servers | thin client | Which HostMans the app opens, in failover order, and the failover history (see [More than one server](#more-than-one-server)). |
 | PIN for other devices | full stack | The PIN a laptop or another phone signs in with. The app signs itself in either way. |
 | Serve other devices on this network | full stack | Off: only this phone can reach its HostMan. On: other devices on the Wi-Fi can open `http://<phone's address>:8899`, with the PIN — which must be set first — and apps' port forwards listen for them too. The connection is not encrypted. |
 | Keep running when the app is closed | full stack | Off: HostMan stops when you leave the app. On: health checks and port forwards carry on, and other devices can still reach it; a notification with **Stop** says it is running. |

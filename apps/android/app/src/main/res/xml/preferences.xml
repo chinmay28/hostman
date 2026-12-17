@@ -23,18 +23,14 @@
         app:iconSpaceReserved="false"
         app:key="cat_remote"
         app:title="@string/pref_cat_remote">
-        <EditTextPreference
-            app:iconSpaceReserved="false"
-            app:key="server_address"
-            app:singleLineTitle="false"
-            app:title="@string/pref_address"
-            app:useSimpleSummaryProvider="true" />
+        <!-- The list failover follows, on a screen of its own
+             (ServersActivity); the summary names the one in use. -->
         <Preference
             app:iconSpaceReserved="false"
-            app:key="find_servers"
+            app:key="servers_row"
+            app:persistent="false"
             app:singleLineTitle="false"
-            app:summary="@string/pref_find_summary"
-            app:title="@string/pref_find" />
+            app:title="@string/pref_servers" />
     </PreferenceCategory>
 
     <PreferenceCategory

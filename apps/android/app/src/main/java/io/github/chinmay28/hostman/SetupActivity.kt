@@ -62,7 +62,7 @@ class SetupActivity : AppCompatActivity() {
 
         val store = ConfigStore(this)
         val existing = store.load()
-        address.setText(existing.serverAddress)
+        address.setText(existing.servers.current?.address.orEmpty())
 
         val canRunHere = LocalServer.available(this)
         if (!canRunHere) {
@@ -79,11 +79,22 @@ class SetupActivity : AppCompatActivity() {
             val m = mode ?: return@setOnClickListener
             var c = store.load().copy(mode = m)
             if (m == AppMode.REMOTE) {
+                // Into the list: the server in use if it is already there,
+                // else added to the end and used. More are added in Settings.
                 val o = Origin.parse(address.text.toString()).getOrElse {
                     addressLayout.error = it.message
                     return@setOnClickListener
                 }
-                c = c.copy(serverAddress = o.toString())
+                val known = c.servers.indexOf(o)
+                val servers = if (known >= 0) {
+                    c.servers.use(known)
+                } else {
+                    c.servers.add(o.toString()).getOrElse {
+                        addressLayout.error = it.message
+                        return@setOnClickListener
+                    }.let { it.use(it.size - 1) }
+                }
+                c = c.copy(servers = servers)
             }
             store.save(c)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))

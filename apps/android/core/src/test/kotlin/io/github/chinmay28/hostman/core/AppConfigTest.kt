@@ -14,14 +14,14 @@ class AppConfigTest {
 
     @Test
     fun remoteOpensTheTypedServer() {
-        val c = AppConfig(mode = AppMode.REMOTE, serverAddress = "nakedpi.local")
+        val c = AppConfig(mode = AppMode.REMOTE, servers = ServerList.upgrade("nakedpi.local"))
         assertEquals("http://nakedpi.local:8899", c.origin().getOrThrow().toString())
-        assertTrue(AppConfig(mode = AppMode.REMOTE, serverAddress = "").origin().isFailure)
+        assertTrue(AppConfig(mode = AppMode.REMOTE, servers = ServerList.upgrade("")).origin().isFailure)
     }
 
     @Test
     fun onPhoneOpensLoopback() {
-        val c = AppConfig(mode = AppMode.ON_PHONE, localPort = 8200, serverAddress = "nakedpi.local")
+        val c = AppConfig(mode = AppMode.ON_PHONE, localPort = 8200, servers = ServerList.upgrade("nakedpi.local"))
         assertEquals("http://127.0.0.1:8200", c.origin().getOrThrow().toString())
         assertTrue(c.copy(localPort = 80).origin().isFailure)
     }
@@ -30,7 +30,7 @@ class AppConfigTest {
     fun serverChangedOnlyForWhatTheServerIsStartedWith() {
         val phone = AppConfig(mode = AppMode.ON_PHONE)
         assertFalse(phone.serverChanged(phone.copy(keepRunning = true)))
-        assertFalse(phone.serverChanged(phone.copy(serverAddress = "x")))
+        assertFalse(phone.serverChanged(phone.copy(servers = ServerList.upgrade("x"))))
         assertTrue(phone.serverChanged(phone.copy(localPort = 9000)))
         assertTrue(phone.serverChanged(phone.copy(shareOnNetwork = true)))
         assertTrue(phone.serverChanged(phone.copy(machineName = "pocket")))

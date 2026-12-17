@@ -24,6 +24,10 @@ class HostManApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_DEPLOYED, getString(R.string.channel_deployment_results), NotificationManager.IMPORTANCE_DEFAULT),
         )
+        // The app moved to another server by itself (core/Failover).
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_FAILOVER, getString(R.string.channel_failover), NotificationManager.IMPORTANCE_DEFAULT),
+        )
     }
 
     companion object {
@@ -31,5 +35,6 @@ class HostManApp : Application() {
         const val CHANNEL_DOWNLOADS = "downloads"
         const val CHANNEL_DEPLOYING = "deploying"
         const val CHANNEL_DEPLOYED = "deployed"
+        const val CHANNEL_FAILOVER = "failover"
     }
 }

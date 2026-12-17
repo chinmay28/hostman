@@ -50,6 +50,46 @@ always did: stop the phone's server when leaving it, start it when arriving.
 With no address remembered, the switch opens `SetupActivity` on the server
 card and saves nothing until Continue, so Back leaves the phone mode as it was.
 
+## More than one server, and failover
+
+"Connect to a server" is an ordered list (`core/ServerList`: add, edit,
+remove, move, use, duplicates refused by origin, addresses read by
+`Origin.parse` as the single address always was). It is kept as JSON under
+`servers` in the same preferences; the one in use is also written to the old
+`server_address`, so a downgrade still finds its server. A saved single address
+becomes the list of one the first time `ConfigStore` reads it, and nothing else
+changes. `AppConfig.origin()` is the entry in use; `ModeSwitch` treats an empty
+list as "no address" and names the strip after the entry in use, so a switch
+still saves the mode and nothing else — the list and its choice are kept on
+the phone. The list is edited in `ServersActivity`, reached from Settings.
+
+Failover is `core/Failover`, a state machine with no threads and no I/O.
+`MainActivity` runs a main-thread `Handler` every 15 s between `onStart` and
+`onStop` (never in the background, never on the phone), asks the policy what
+to do, runs the probes it names on a worker thread (`core/ServerProbe`:
+`GET /api/health`, 5 s + 5 s, read by `core/Health`, failures named in plain
+words) and hands the results back. A main-frame `onReceivedError` (a network
+failure, not an HTTP status) is a failed probe that asks for another at once.
+The rules, each a test in `FailoverTest`: two failures in a row declare the
+server in use down; the others are tried in list order, skipping it; the first
+healthy one is switched to; none answering is announced once and then every
+server is tried each tick; **no fail-back** (`Failover.FAIL_BACK`, one line).
+
+A switch saves the entry in use and recreates the activity, exactly as a change
+from Settings does: the web view, the bridge and `NavigationPolicy` are rebuilt
+for the new origin, which opens on its start page. Each automatic switch goes
+into `core/FailoverJournal` (20, newest first, JSON in the preferences, garbage
+dropped), a `Snackbar` with *History* (`FailoverHistoryActivity`), and a
+notification on the *Server failover* channel (`FailoverNotice`), whose
+permission is asked for when a second server is saved.
+
+Sessions stay with their server. Cookies belong to a host, not a port, so two
+HostMans on one machine would see each other's `hostman_session`;
+`WebSession.enter` (deciding with `core/SessionShelf`) puts the old origin's
+session aside and restores the new one's — or none, so its own PIN screen
+shows. `DeploymentService` keeps following a deployment on the server it was
+started on, and its notification opens the deployment only there.
+
 ## The server on the phone
 
 **The binary.** Full stack runs the real `hostman`, built by the app's Gradle
@@ -157,15 +197,17 @@ tested against the real script in `apps/web/src/lib/bridge.test.ts`.
 ```
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
-│           Origin, NavigationPolicy, AppConfig, ModeSwitch, ServerLaunch
+│           Origin, NavigationPolicy, AppConfig, ModeSwitch, ServerList,
+│           Failover, FailoverJournal, ServerProbe, ServerLaunch
 │           (+ DnsList, MachineName), ServerSupervisor (+ RestartPolicy,
-│           StaleServers), Health, SessionLogin, DeploymentWatch, Bridge,
+│           StaleServers), Health, SessionLogin (+ SessionShelf), DeploymentWatch, Bridge,
 │           Transfers, FileNames, AcceptTypes, DiscoveryProtocol, DevFlashCurve
 └── app/    the Android shell around it:
             MainActivity, ModeShortcuts, PageBridge + assets/hostman-bridge.js, WebSession,
             ServerService + LocalServer + DnsWatcher, DeploymentService,
             Downloads, Sharing, SaveToDownloadsActivity, SetupActivity,
-            SettingsActivity, DevFlash, LanDiscovery, ConfigStore
+            SettingsActivity, ServersActivity, FailoverHistoryActivity,
+            FailoverNotice, DevFlash, LanDiscovery, ConfigStore
 ```
 
 ```sh

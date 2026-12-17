@@ -13,14 +13,17 @@ enum class AppMode {
  * Everything the person chose in Settings.
  *
  * Both modes' settings are kept side by side, so switching back and forth
- * keeps the other mode's address and port rather than starting over.
+ * keeps the other mode's servers and port rather than starting over.
  */
 data class AppConfig(
     /** Null until the first-run screen has been answered. */
     val mode: AppMode? = null,
 
-    /** REMOTE: the server, as typed; [Origin.parse] reads it. */
-    val serverAddress: String = "",
+    /**
+     * REMOTE: the servers to connect to, in the order failover tries them,
+     * and which one is in use. Kept while on the phone, like everything else.
+     */
+    val servers: ServerList = ServerList(),
 
     /** ON_PHONE: the port the server on the phone listens on. */
     val localPort: Int = Origin.DEFAULT_PORT,
@@ -55,7 +58,8 @@ data class AppConfig(
     /** The origin the web view opens, or a reason it has none. */
     fun origin(): Result<Origin> = when (mode) {
         null -> Result.failure(IllegalStateException("Choose how to reach HostMan first."))
-        AppMode.REMOTE -> Origin.parse(serverAddress)
+        AppMode.REMOTE -> servers.current?.let { Result.success(it.origin) }
+            ?: Result.failure(IllegalArgumentException("Enter the server's address."))
         AppMode.ON_PHONE -> if (localPort in 1024..65535) {
             Result.success(Origin.loopback(localPort))
         } else {
