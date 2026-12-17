@@ -13,8 +13,9 @@
      way, then the app opens the phone's share sheet.
 
    It also says the page is inside the app, as window.hostmanApp, which is how
-   the page offers the app's own settings and asks the app to follow a
-   deployment in a notification (apps/web/src/lib/nativeApp.ts). Nothing here
+   the page offers the app's own settings (and tells the app it does, so the
+   app draws no settings button of its own over it) and asks the app to
+   follow a deployment in a notification (apps/web/src/lib/nativeApp.ts). Nothing here
    runs on any other site. */
 (function () {
   'use strict'
@@ -140,6 +141,10 @@
     // "remote": HostMan is on another machine; "on_phone": it is this phone.
     mode: "__HOSTMAN_MODE__",
     openSettings: function () { return call({ t: 'settings' }) },
+    // The page shows a button that calls openSettings(). Until a page says
+    // so, the app puts a small settings button of its own over it: a page
+    // from an older server has none, and would leave no way to Settings.
+    settingsShown: function () { return call({ t: 'settings-shown' }) },
     // Resolves to { following: boolean } — false when the person turned
     // deployment notifications off in the app's settings.
     watchDeployment: function (id, title) {

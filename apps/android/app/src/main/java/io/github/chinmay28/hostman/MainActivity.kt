@@ -50,6 +50,7 @@ import io.github.chinmay28.hostman.core.Origin
 import io.github.chinmay28.hostman.core.ProbeResult
 import io.github.chinmay28.hostman.core.ServerProbe
 import io.github.chinmay28.hostman.core.ServerState
+import io.github.chinmay28.hostman.core.SettingsButton
 import io.github.chinmay28.hostman.core.SwitchAction
 import kotlin.concurrent.thread
 
@@ -77,12 +78,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusProgress: ProgressBar
     private lateinit var statusButtons: LinearLayout
     private lateinit var fullscreen: FrameLayout
-    private lateinit var modeHere: TextView
-    private lateinit var modeSwitch: View
+    private lateinit var fallbackSettings: View
 
     private var bridge: PageBridge? = null
     private var unobserve: (() -> Unit)? = null
     private var loaded = false
+
+    /** The page on screen has had its time to announce a settings button (core/SettingsButton). */
+    private var pageSettled = false
+
+    /** The page on screen said it has a button for the app's settings. */
+    private var pageHasSettings = false
+    private val settle = Runnable {
+        pageSettled = true
+        showFallbackSettings()
+    }
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
@@ -133,13 +143,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Launched by the "Switch to …" shortcut: switch before anything is
-        // opened, so the app comes up in the mode it was asked for. Done
-        // once — a recreate keeps the intent.
+        // Launched by the "Switch to …" shortcut, or Settings' switch row:
+        // switch before anything is opened, so the app comes up in the mode
+        // it was asked for. Done once — a recreate keeps the intent.
         val asked = requestedSwitch(intent)
         if (asked != null) {
+            if (!fromSettings(intent)) ModeShortcuts.used(this)
             setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
-            ModeShortcuts.used(this)
         }
         var askAddress = false
         if (asked != null && savedInstanceState == null) {
@@ -164,10 +174,9 @@ class MainActivity : AppCompatActivity() {
         statusProgress = findViewById(R.id.status_progress)
         statusButtons = findViewById(R.id.status_buttons)
         fullscreen = findViewById(R.id.fullscreen)
-        modeHere = findViewById(R.id.mode_here)
-        modeSwitch = findViewById(R.id.mode_switch)
-        modeSwitch.setOnClickListener { switchTo(ModeSwitch.other(config.mode)) }
-        showStrip()
+        fallbackSettings = findViewById(R.id.fallback_settings)
+        fallbackSettings.setOnClickListener { openSettings() }
+        ModeShortcuts.update(this, config, LocalServer.available(this))
         // A server was asked for, with none remembered: this mode carries on
         // underneath the address screen, and is still here on Back.
         if (askAddress) askAddress()
@@ -216,7 +225,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         requestedSwitch(intent)?.let {
-            ModeShortcuts.used(this)
+            if (!fromSettings(intent)) ModeShortcuts.used(this)
             switchTo(it)
             return
         }
@@ -255,7 +264,7 @@ class MainActivity : AppCompatActivity() {
     /**
      * Takes up the saved settings [now]: stops, restarts or starts the
      * server on the phone as the change needs, and reopens on the new origin.
-     * Settings, the strip and the shortcut all arrive here.
+     * Settings (its switch row too) and the shortcut all arrive here.
      */
     private fun adopt(now: AppConfig) {
         val before = config
@@ -264,17 +273,23 @@ class MainActivity : AppCompatActivity() {
             now.mode == AppMode.REMOTE && before.mode == AppMode.ON_PHONE -> LocalServer.stop(this)
             now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
         }
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate() else showStrip()
+        if (now.origin().getOrNull() != origin || now.mode != before.mode) {
+            recreate()
+        } else {
+            ModeShortcuts.update(this, now, LocalServer.available(this))
+        }
     }
 
     // --- switching modes ---
+
+    private fun fromSettings(i: Intent?): Boolean = i?.getBooleanExtra(EXTRA_FROM_SETTINGS, false) == true
 
     private fun requestedSwitch(i: Intent?): AppMode? =
         if (i?.action == ACTION_SWITCH) i.getStringExtra(EXTRA_TARGET)?.let { t -> AppMode.entries.firstOrNull { it.name == t } } else null
 
     /**
-     * One tap to the other mode (the strip, or the shortcut while the app is
-     * open). Only the mode is saved; each mode's own settings and data stay
+     * One tap to the other mode (Settings' switch row, or the shortcut while
+     * the app is open). Only the mode is saved; each mode's own settings and data stay
      * where they are, so switching back finds them as they were.
      */
     private fun switchTo(target: AppMode) {
@@ -300,16 +315,24 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_MODE, AppMode.REMOTE.name))
     }
 
-    /** The strip above the page: where it comes from, and Switch when there is somewhere to go. */
-    private fun showStrip() {
-        val canRunHere = LocalServer.available(this)
-        modeHere.text = ModeShortcuts.here(this, config)
-        modeSwitch.visibility = if (ModeSwitch.offered(config, canRunHere)) View.VISIBLE else View.GONE
-        modeSwitch.contentDescription = ModeShortcuts.there(this, config)
-        ModeShortcuts.update(this, config, canRunHere)
+    /**
+     * The app's own settings button over the page, drawn only where a loaded
+     * page has not said it has one (core/SettingsButton): a page from an
+     * older server has no way to the app's settings of its own.
+     */
+    private fun showFallbackSettings() {
+        val pageUp = loaded && pageSettled && statusPanel.visibility != View.VISIBLE
+        fallbackSettings.visibility = if (SettingsButton.fallback(pageUp, pageHasSettings)) View.VISIBLE else View.GONE
+    }
+
+    /** The page said it shows its own button for the app's settings. */
+    private fun onPageSettingsShown() {
+        pageHasSettings = true
+        showFallbackSettings()
     }
 
     override fun onDestroy() {
+        ticker.removeCallbacks(settle)
         unobserve?.invoke()
         bridge?.close()
         if (::web.isInitialized) {
@@ -503,13 +526,18 @@ class MainActivity : AppCompatActivity() {
         // Says which app this is to anything that logs user agents.
         web.settings.userAgentString = web.settings.userAgentString + " HostManApp/" + BuildConfig.VERSION_NAME
 
-        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings, ::watchDeployment).also { it.install(web) }
+        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings, ::onPageSettingsShown, ::watchDeployment).also { it.install(web) }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 route(request.url.toString())
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                // A new document: it has yet to say whether it has a settings button.
+                ticker.removeCallbacks(settle)
+                pageSettled = false
+                pageHasSettings = false
+                showFallbackSettings()
                 bridge?.onPageStarted(view, url)
             }
 
@@ -517,6 +545,8 @@ class MainActivity : AppCompatActivity() {
                 if (o.contains(url) && statusButtons.visibility != View.VISIBLE) {
                     loaded = true
                     hideStatus()
+                    ticker.removeCallbacks(settle)
+                    ticker.postDelayed(settle, SettingsButton.GRACE_MS)
                 }
             }
 
@@ -702,9 +732,12 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_NOTICE = "failover_notice"
         private const val NOTICE_MS = 10_000
 
-        /** Switch to the mode named by [EXTRA_TARGET] (an [AppMode] name): the launcher shortcut. */
+        /** Switch to the mode named by [EXTRA_TARGET] (an [AppMode] name): the launcher shortcut, or Settings. */
         const val ACTION_SWITCH = "io.github.chinmay28.hostman.SWITCH_MODE"
         const val EXTRA_TARGET = "io.github.chinmay28.hostman.TARGET_MODE"
+
+        /** Set on [ACTION_SWITCH] from Settings' switch row, which is not the shortcut being used. */
+        const val EXTRA_FROM_SETTINGS = "io.github.chinmay28.hostman.FROM_SETTINGS"
     }
 
     // --- the panel in front of the page ---
@@ -715,6 +748,7 @@ class MainActivity : AppCompatActivity() {
         statusText.text = text
         statusDetail.visibility = View.GONE
         statusButtons.visibility = View.GONE
+        if (::fallbackSettings.isInitialized) showFallbackSettings()
     }
 
     private fun showProblem(text: String, detail: String?, retry: Boolean) {
@@ -726,10 +760,12 @@ class MainActivity : AppCompatActivity() {
         statusButtons.visibility = View.VISIBLE
         findViewById<View>(R.id.retry).visibility = if (retry) View.VISIBLE else View.GONE
         if (::web.isInitialized) web.visibility = View.INVISIBLE
+        if (::fallbackSettings.isInitialized) showFallbackSettings()
     }
 
     private fun hideStatus() {
         statusPanel.visibility = View.GONE
         web.visibility = View.VISIBLE
+        showFallbackSettings()
     }
 }

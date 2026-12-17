@@ -3,26 +3,27 @@
      gutter is kept for icons that none of them has. -->
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- Where HostMan comes from, one tap to the other place, and the list
+         of servers: what used to be a strip above the page. Titles and
+         summaries are filled in by SettingsActivity from ModeSwitch. -->
     <PreferenceCategory
         app:iconSpaceReserved="false"
-        app:title="@string/pref_cat_mode">
-        <!-- One tap between thin client and full stack. Not persisted itself:
-             SettingsActivity writes the "mode" key that ConfigStore reads, so
-             there is still one place the mode is kept. -->
-        <SwitchPreferenceCompat
+        app:key="cat_connection"
+        app:title="@string/pref_cat_connection">
+        <Preference
             app:iconSpaceReserved="false"
-            app:key="run_on_phone"
+            app:key="mode_here"
+            app:persistent="false"
+            app:selectable="false"
+            app:singleLineTitle="false" />
+        <!-- Not a toggle: it does what the launcher shortcut does, and the
+             screen closes onto the mode it went to. -->
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="mode_switch"
             app:persistent="false"
             app:singleLineTitle="false"
-            app:summaryOff="@string/pref_mode_summary_remote"
-            app:summaryOn="@string/pref_mode_summary_phone"
-            app:title="@string/pref_mode_switch" />
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:iconSpaceReserved="false"
-        app:key="cat_remote"
-        app:title="@string/pref_cat_remote">
+            app:summary="@string/pref_switch_summary" />
         <!-- The list failover follows, on a screen of its own
              (ServersActivity); the summary names the one in use. -->
         <Preference

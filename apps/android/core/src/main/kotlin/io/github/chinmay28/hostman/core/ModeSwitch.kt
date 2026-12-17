@@ -16,7 +16,7 @@ sealed interface ModeChange {
     data object NeedsAddress : ModeChange
 }
 
-/** What one tap on "Switch" (the strip above the page, or the launcher shortcut) does. */
+/** What one tap on "Switch to …" (Settings' first section, or the launcher shortcut) does. */
 sealed interface SwitchAction {
     /** Save [to] as the mode and reopen the app in it; the other mode's settings stay as they are. */
     data class Go(val to: AppMode) : SwitchAction
@@ -35,7 +35,7 @@ sealed interface SwitchAction {
     data object Unavailable : SwitchAction
 }
 
-/** Where the app is showing HostMan from, or would after a switch: what the strip and the shortcut name. */
+/** Where the app is showing HostMan from, or would after a switch: what Settings and the shortcut name. */
 sealed interface Place {
     data object Phone : Place
 
@@ -47,8 +47,8 @@ sealed interface Place {
 }
 
 /**
- * The decisions behind every mode switch — Settings' switch, the strip above
- * the page and the launcher shortcut — kept here so they are the same
+ * The decisions behind every mode switch — the "Switch to …" row at the top
+ * of Settings and the launcher shortcut — kept here so they are the same
  * wherever a switch is offered and can be tested without Android.
  */
 object ModeSwitch {
@@ -87,10 +87,10 @@ object ModeSwitch {
         AppMode.REMOTE -> config.servers.current?.let { Place.Server(it.label) } ?: Place.NoServer
     }
 
-    /** What the strip says the app is showing now (null before the first screen). */
+    /** What Settings says the app is showing now (null before the first screen). */
     fun here(config: AppConfig): Place? = config.mode?.let { place(it, config) }
 
-    /** What the Switch action and the launcher shortcut name: the other mode. */
+    /** What Settings' switch row and the launcher shortcut name: the other mode. */
     fun there(config: AppConfig): Place = place(other(config.mode), config)
 
     /**

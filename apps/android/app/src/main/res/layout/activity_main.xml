@@ -8,138 +8,110 @@
     android:layout_height="match_parent"
     tools:ignore="MergeRootFrame">
 
-    <LinearLayout
+    <!-- The page fills the screen: nothing of the app's own sits above it.
+         Where HostMan comes from, and switching, are in Settings. -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <!-- Which HostMan the page is from, and one tap to the other one
-             (MainActivity.showStrip). One line, above the page, never over it. -->
-        <LinearLayout
-            android:id="@+id/mode_strip"
+        <WebView
+            android:id="@+id/web"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/hm_surface"
-            android:gravity="center_vertical"
-            android:minHeight="32dp"
-            android:orientation="horizontal"
-            android:paddingStart="14dp"
-            android:paddingEnd="4dp">
+            android:layout_height="match_parent"
+            android:visibility="invisible" />
 
-            <TextView
-                android:id="@+id/mode_here"
-                android:layout_width="0dp"
+        <!-- Starting, unreachable, failed: anything that is not HostMan itself. -->
+        <ScrollView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="middle"
-                android:fontFamily="monospace"
-                android:singleLine="true"
-                android:textColor="@color/hm_muted"
-                android:textSize="12sp" />
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/mode_switch"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:paddingTop="0dp"
-                android:paddingBottom="0dp"
-                android:text="@string/mode_switch"
-                android:textColor="@color/hm_accent"
-                android:textSize="12sp" />
-        </LinearLayout>
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:layout_marginBottom="16dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/hostman_logo" />
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+                <ProgressBar
+                    android:id="@+id/status_progress"
+                    style="?android:attr/progressBarStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:indeterminateTint="@color/hm_accent" />
 
-            <WebView
-                android:id="@+id/web"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="invisible" />
+                <TextView
+                    android:id="@+id/status_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textColor="@color/hm_text"
+                    android:textSize="15sp" />
 
-            <!-- Starting, unreachable, failed: anything that is not HostMan itself. -->
-            <ScrollView
-                android:id="@+id/status"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:fillViewport="true">
-
-                <LinearLayout
+                <TextView
+                    android:id="@+id/status_detail"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:padding="28dp">
+                    android:layout_marginTop="12dp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/hm_muted"
+                    android:textIsSelectable="true"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
 
-                    <ImageView
-                        android:layout_width="72dp"
-                        android:layout_height="72dp"
-                        android:layout_marginBottom="16dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/hostman_logo" />
+                <LinearLayout
+                    android:id="@+id/status_buttons"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
 
-                    <ProgressBar
-                        android:id="@+id/status_progress"
-                        style="?android:attr/progressBarStyle"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/retry"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
-                        android:indeterminateTint="@color/hm_accent" />
+                        android:layout_marginEnd="12dp"
+                        android:text="@string/retry" />
 
-                    <TextView
-                        android:id="@+id/status_text"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/settings"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:gravity="center"
-                        android:textColor="@color/hm_text"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/status_detail"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:fontFamily="monospace"
-                        android:textColor="@color/hm_muted"
-                        android:textIsSelectable="true"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
-
-                    <LinearLayout
-                        android:id="@+id/status_buttons"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="20dp"
-                        android:orientation="horizontal"
-                        android:visibility="gone">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/retry"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:text="@string/retry" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/settings"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/open_settings" />
-                    </LinearLayout>
+                        android:text="@string/open_settings" />
                 </LinearLayout>
-            </ScrollView>
-        </FrameLayout>
-    </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- The app's own way to its settings, over a page that has no
+             button for them (an older server's): shown only when the page
+             has not announced one (core/SettingsButton). Bottom start, on
+             the line of the page's add button and clear of its tab bar. -->
+        <ImageButton
+            android:id="@+id/fallback_settings"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="16dp"
+            android:layout_marginBottom="76dp"
+            android:alpha="0.8"
+            android:background="@drawable/fallback_settings_bg"
+            android:contentDescription="@string/open_settings"
+            android:src="@drawable/ic_settings"
+            android:tooltipText="@string/open_settings"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- A video gone full screen. -->
     <FrameLayout

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AppHeader, Fab, TabBar } from './components/Layout'
+import { announceSettingsButton } from './lib/nativeApp'
 import AppForm from './pages/AppForm'
 import AppDetail from './pages/AppDetail'
 import Apps from './pages/Apps'
@@ -39,6 +40,9 @@ const TAB_FABS: Record<string, ReactNode> = {
 export default function App() {
   const { pathname } = useLocation()
   const onTab = Object.prototype.hasOwnProperty.call(TAB_FABS, pathname)
+  // Inside the Android app: say the app-settings button is here (on the
+  // Settings tab), so the app draws none of its own over the page.
+  useEffect(announceSettingsButton, [])
 
   return (
     <div className="app">

@@ -67,7 +67,7 @@ class ModeSwitchTest {
     }
 
     @Test
-    fun theStripNamesWhereThePageComesFromAndTheSwitchWhereItGoes() {
+    fun settingsNamesWhereThePageComesFromAndTheSwitchWhereItGoes() {
         assertEquals(Place.Phone, ModeSwitch.here(phone))
         assertEquals(Place.Server("nakedpi.local"), ModeSwitch.there(phone))
         assertEquals(Place.Server("nakedpi.local"), ModeSwitch.here(remote))
@@ -99,7 +99,7 @@ class ModeSwitchTest {
     }
 
     @Test
-    fun theStripNamesTheServerInUseByItsNameIfItHasOne() {
+    fun settingsNamesTheServerInUseByItsNameIfItHasOne() {
         val list = ServerList.upgrade("nakedpi.local").add("10.0.0.5", "Backup").getOrThrow()
         val c = AppConfig(mode = AppMode.REMOTE, servers = list)
         assertEquals(Place.Server("nakedpi.local"), ModeSwitch.here(c))

@@ -38,17 +38,33 @@ Thin client and full stack differ in the origin the web view opens: the
 configured server, or `http://127.0.0.1:<port>`. Everything else is the same
 code keyed on that origin.
 
-**Switching is one tap.** A one-line native strip above the web view (never
-over it) names the origin — "On this phone" or the server's host — with a
-Switch to the other mode, and a dynamic launcher shortcut ("Switch to this
-phone" / "Switch to nakedpi.local", `ModeShortcuts`) sits beside the static
-Settings one. `core/ModeSwitch` decides what a tap does from each state (go,
-stay for a shortcut naming the current mode, ask for an address, refuse the
-phone where `libhostman.so` is missing) and what both are labelled. Only the
-mode is saved, then `MainActivity.adopt` does what coming back from Settings
-always did: stop the phone's server when leaving it, start it when arriving.
-With no address remembered, the switch opens `SetupActivity` on the server
-card and saves nothing until Continue, so Back leaves the phone mode as it was.
+**Switching is one tap.** Nothing of the app's own sits above the page: the
+web view fills the screen below the status bar. The first section of Settings,
+*Where HostMan runs*, names the origin — "On this phone" or the server in use
+— with a **Switch to this phone** / **Switch to nakedpi.local** row and the
+*Servers* row beside it, and a dynamic launcher shortcut (the same words,
+`ModeShortcuts`) sits beside the static Settings one. `core/ModeSwitch` decides
+what a tap does from each state (go, stay for a shortcut naming the current
+mode, ask for an address, refuse the phone where `libhostman.so` is missing)
+and what both are labelled. Settings' row sends `MainActivity` the shortcut's
+own intent (`ACTION_SWITCH`, marked as from Settings so it is not counted as a
+shortcut use) and closes, so the switch lands on the new mode. Only the mode
+is saved, then `MainActivity.adopt` does what coming back from Settings always
+did: stop the phone's server when leaving it, start it when arriving. With no
+address remembered, the switch opens `SetupActivity` on the server card and
+saves nothing until Continue, so Back leaves the phone mode as it was.
+
+**Settings is reachable whatever the server.** The page's own button (⚙ App
+settings, on its Settings tab) calls `openSettings()`, and the page announces
+that it has one with `settingsShown()` as soon as it is up
+(`apps/web/src/lib/nativeApp.ts`). A page that has not announced one within
+`SettingsButton.GRACE_MS` of finishing loading — an older server's, with no
+such button — gets the app's own small, translucent ⚙ over it, bottom start on
+the line of the page's add button and clear of its tab bar; one that has
+announced gets nothing. `core/SettingsButton` makes that call; `MainActivity`
+only draws it, and resets it with every new document. The error screen keeps
+its Settings button, and the launcher's static *Settings* shortcut works in
+every mode.
 
 ## More than one server, and failover
 
@@ -59,7 +75,7 @@ remove, move, use, duplicates refused by origin, addresses read by
 `server_address`, so a downgrade still finds its server. A saved single address
 becomes the list of one the first time `ConfigStore` reads it, and nothing else
 changes. `AppConfig.origin()` is the entry in use; `ModeSwitch` treats an empty
-list as "no address" and names the strip after the entry in use, so a switch
+list as "no address" and names Settings' switch after the entry in use, so a switch
 still saves the mode and nothing else — the list and its choice are kept on
 the phone. The list is edited in `ServersActivity`, reached from Settings.
 
@@ -188,9 +204,10 @@ sign-in — goes to the phone's browser; `intent:` is sanitised as Chrome does;
 `assets/hostman-bridge.js` and the `HostManAndroid` object are given to the
 origin alone (`addDocumentStartJavaScript` and `addWebMessageListener` with
 that origin as the only rule). Messages are `core/Bridge.kt`: `hello`,
-`settings`, `watch`, and the chunked file transfer (`begin`/`chunk`/`end`,
+`settings`, `settings-shown`, `watch`, and the chunked file transfer (`begin`/`chunk`/`end`,
 `fetch`, `share`) whose limits `core/Transfers.kt` enforces. The page side is
-tested against the real script in `apps/web/src/lib/bridge.test.ts`.
+tested against the real script in `apps/web/src/lib/bridge.test.ts`, and
+`BridgeTest` checks the script sends what `parse()` reads.
 
 ## Code layout
 
@@ -201,7 +218,8 @@ apps/android/
 │           Failover, FailoverJournal, ServerProbe, ServerLaunch
 │           (+ DnsList, MachineName), ServerSupervisor (+ RestartPolicy,
 │           StaleServers), Health, SessionLogin (+ SessionShelf), DeploymentWatch, Bridge,
-│           Transfers, FileNames, AcceptTypes, DiscoveryProtocol, DevFlashCurve
+│           SettingsButton, Transfers, FileNames, AcceptTypes, DiscoveryProtocol,
+│           DevFlashCurve
 └── app/    the Android shell around it:
             MainActivity, ModeShortcuts, PageBridge + assets/hostman-bridge.js, WebSession,
             ServerService + LocalServer + DnsWatcher, DeploymentService,

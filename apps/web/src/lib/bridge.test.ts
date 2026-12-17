@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { downloadUrl, save } from './download'
-import { nativeApp } from './nativeApp'
+import { announceSettingsButton, nativeApp } from './nativeApp'
 
 // Tests run in apps/web.
 const script = readFileSync(resolve('../android/app/src/main/assets/hostman-bridge.js'), 'utf8')
@@ -84,5 +84,12 @@ describe('the page bridge', () => {
     const sent = fakeApp(() => ({}))
     await nativeApp()!.openSettings()
     expect(sent[0]?.t).toBe('settings')
+  })
+
+  // The app draws its own settings button over a page that never says this.
+  it('tells the app the page has its settings button', () => {
+    const sent = fakeApp(() => ({}))
+    announceSettingsButton()
+    expect(sent).toEqual([{ t: 'settings-shown', re: 1 }])
   })
 })
