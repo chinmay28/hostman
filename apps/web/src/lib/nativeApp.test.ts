@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { followInApp, nativeApp, resetFollowed, type HostmanApp } from './nativeApp'
+import { announceSettingsButton, followInApp, nativeApp, resetFollowed, type HostmanApp } from './nativeApp'
 
-function installApp(): HostmanApp & { watchDeployment: ReturnType<typeof vi.fn> } {
+function installApp(): HostmanApp & {
+  watchDeployment: ReturnType<typeof vi.fn>
+  settingsShown: ReturnType<typeof vi.fn>
+} {
   const app = {
     platform: 'android' as const,
     mode: 'remote' as const,
     openSettings: vi.fn(() => Promise.resolve()),
+    settingsShown: vi.fn(() => Promise.resolve()),
     watchDeployment: vi.fn(() => Promise.resolve({ following: true })),
   }
   window.hostmanApp = app
@@ -53,5 +57,26 @@ describe('the Android app hook', () => {
     followInApp({ id: 44, status: 'running' })
     expect(app.watchDeployment).toHaveBeenCalledTimes(2)
     expect(app.watchDeployment).toHaveBeenLastCalledWith(44, '')
+  })
+
+  it('announces the app-settings button to the app', () => {
+    const app = installApp()
+    announceSettingsButton()
+    expect(app.settingsShown).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces nothing in a browser, or to an app without the call', () => {
+    expect(() => announceSettingsButton()).not.toThrow()
+    const app = installApp()
+    delete (app as { settingsShown?: unknown }).settingsShown
+    expect(() => announceSettingsButton()).not.toThrow()
+  })
+
+  it('shrugs off an app that refuses the announcement', async () => {
+    const app = installApp()
+    app.settingsShown.mockImplementationOnce(() => Promise.reject(new Error('no')))
+    announceSettingsButton()
+    await Promise.resolve()
+    expect(app.settingsShown).toHaveBeenCalledTimes(1)
   })
 })

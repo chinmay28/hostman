@@ -122,29 +122,35 @@ settings.
 
 ## Switching
 
-A thin line above the page always says where it comes from — **On this
-phone**, or **On nakedpi.local** — and its **Switch** goes to the other mode.
-A long press on the app's icon offers the same as **Switch to this phone** or
-**Switch to nakedpi.local**, beside **Settings**. On a phone that cannot run
-HostMan itself the line has no Switch and the icon no shortcut.
+The page has the whole screen. Where it comes from is at the top of the app's
+settings, under *Where HostMan runs* — **On this phone**, or **On
+nakedpi.local** — with one tap to the other mode beneath it: **Switch to this
+phone** or **Switch to nakedpi.local**. Settings closes and the app opens in
+the mode you picked. A long press on the app's icon offers the same switch,
+beside **Settings**. On a phone that cannot run HostMan itself there is no
+switch in either place.
 
 Each mode keeps what it had: switching to a server stops HostMan on the phone
 but deletes nothing, and switching back starts it again with its hosts and key
 as you left them; the server's address is remembered while you are on the
 phone — the whole list, and which one was in use. If no server has been chosen
-yet, Switch opens the address screen — type one or **Find on this network** —
+yet, the switch opens the address screen — type one or **Find on this network** —
 and Back leaves you on the phone.
 
 ## Settings
 
 The app's settings are behind **⚙ App settings** in HostMan's own Settings tab
 (under *This app*), and behind a long press on the app's icon, which works
-whatever the server offers.
+whatever the server offers. A HostMan server older than that button shows a
+page without it; the app then puts a small ⚙ of its own in the page's bottom
+left corner, above the tab bar. On a server with the button the app adds
+nothing over the page. The screen that says a server cannot be reached has an
+**App settings** button too.
 
 | Setting | Mode | What it does |
 |---|---|---|
-| Run HostMan on this phone | both | Full stack on, thin client off. If no server is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
-| Servers | thin client | Which HostMans the app opens, in failover order, and the failover history (see [More than one server](#more-than-one-server)). |
+| Where HostMan runs | both | Where the page comes from now, and **Switch to …** the other mode (see [Switching](#switching)). If no server is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
+| Servers | both | Which HostMans the app opens, in failover order, and the failover history (see [More than one server](#more-than-one-server)). Kept, and editable, while HostMan runs on the phone. |
 | PIN for other devices | full stack | The PIN a laptop or another phone signs in with. The app signs itself in either way. |
 | Serve other devices on this network | full stack | Off: only this phone can reach its HostMan. On: other devices on the Wi-Fi can open `http://<phone's address>:8899`, with the PIN — which must be set first — and apps' port forwards listen for them too. The connection is not encrypted. |
 | Keep running when the app is closed | full stack | Off: HostMan stops when you leave the app. On: health checks and port forwards carry on, and other devices can still reach it; a notification with **Stop** says it is running. |
@@ -152,9 +158,6 @@ whatever the server offers.
 | Port | full stack | 8899 unless something else on the phone has it. |
 | Server log, Restart, Stop | full stack | What HostMan on the phone has said lately, and control over it. |
 | Follow deployments in a notification | both | See above. |
-
-Switching here does the same as the line above the page (see
-[Switching](#switching)).
 
 ## Full stack: what to know
 

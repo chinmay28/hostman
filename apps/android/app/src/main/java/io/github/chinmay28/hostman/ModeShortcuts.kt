@@ -11,15 +11,15 @@ import io.github.chinmay28.hostman.core.ModeSwitch
 import io.github.chinmay28.hostman.core.Place
 
 /**
- * The words for a switch, and the launcher's long-press "Switch to …"
- * shortcut, which sits beside the static Settings one (res/xml/shortcuts.xml).
- * What a switch does is ModeSwitch's; this only names it and pins it to the
- * icon.
+ * The words for a switch — the first section of Settings uses them — and the
+ * launcher's long-press "Switch to …" shortcut, which sits beside the static
+ * Settings one (res/xml/shortcuts.xml). What a switch does is ModeSwitch's;
+ * this only names it and pins it to the icon.
  */
 object ModeShortcuts {
     private const val ID = "switch_mode"
 
-    /** "On this phone" / "On nakedpi.local": what the strip says is showing. */
+    /** "On this phone" / "On nakedpi.local": what Settings says is showing. */
     fun here(context: Context, config: AppConfig): String = when (val p = ModeSwitch.here(config)) {
         Place.Phone -> context.getString(R.string.mode_here_phone)
         is Place.Server -> context.getString(R.string.mode_here_server, p.label)
@@ -38,10 +38,11 @@ object ModeShortcuts {
      * to rather than "the other one", so a shortcut left from before the
      * last switch opens the app instead of switching back.
      */
-    fun intent(context: Context, target: AppMode): Intent =
+    fun intent(context: Context, target: AppMode, fromSettings: Boolean = false): Intent =
         Intent(context, MainActivity::class.java)
             .setAction(MainActivity.ACTION_SWITCH)
             .putExtra(MainActivity.EXTRA_TARGET, target.name)
+            .putExtra(MainActivity.EXTRA_FROM_SETTINGS, fromSettings)
 
     /** The shortcut was used: lets the launcher rank it among the app's others. */
     fun used(context: Context) {

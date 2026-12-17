@@ -34,10 +34,13 @@ it working:
   imports); `:app` is platform glue. `./gradlew --no-daemon --max-workers=2
   -PcoreOnly :core:test` needs no SDK.
 - **Switching modes saves the mode and nothing else.** `core/ModeSwitch`
-  decides every switch (Settings, the strip above the page, the launcher
-  shortcut); leaving the phone stops its server and deletes nothing, and the
+  decides every switch (the switch row in Settings' first section, which also
+  names the server in use, and the launcher shortcut; nothing sits above the
+  page); leaving the phone stops its server and deletes nothing, and the
   server list (`core/ServerList`, and which entry is in use) is kept while on
-  the phone.
+  the phone. Settings stays reachable on every server: the launcher's Settings
+  shortcut, and the app's own button over a page that has not announced its
+  app-settings button (`core/SettingsButton`).
 - **Failover is decided in `core/Failover`**, a policy with no threads or I/O
   whose every rule is a test (two failed probes in a row, list order, no
   fail-back); `MainActivity` only runs the timer and the probes. It applies

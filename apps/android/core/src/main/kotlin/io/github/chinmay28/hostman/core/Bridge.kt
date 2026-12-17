@@ -12,7 +12,8 @@ import org.json.JSONObject
  * turns "save this blob" and navigator.share() into these messages, carrying
  * the bytes across in base64 chunks, each answered before the next is sent so
  * a large file never piles up in memory on either side. The same channel
- * carries the page's two requests of the app itself: open its settings, and
+ * carries the page's requests of the app itself: open its settings, say that
+ * the page shows a button for them (so the app draws none of its own), and
  * follow a deployment in a notification.
  *
  * Every request carries `re`, a number the page picked; the answer carries
@@ -27,6 +28,13 @@ sealed class BridgeRequest {
 
     /** Open the app's own settings. */
     data class OpenSettings(override val re: Int) : BridgeRequest()
+
+    /**
+     * The page has a button that opens the app's settings, so the app need
+     * not draw its own over it (see [SettingsButton]). A page from an older
+     * server never sends it.
+     */
+    data class SettingsShown(override val re: Int) : BridgeRequest()
 
     /** A file is coming: [size] bytes, to be saved to Downloads or staged for sharing. */
     data class Begin(
@@ -69,6 +77,7 @@ sealed class BridgeRequest {
             when (val t = m.optString("t")) {
                 "hello" -> Hello(re)
                 "settings" -> OpenSettings(re)
+                "settings-shown" -> SettingsShown(re)
                 "begin" -> Begin(
                     re,
                     name = m.optString("name"),

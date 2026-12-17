@@ -35,11 +35,10 @@
     <string name="retry">Retry</string>
     <string name="open_settings">App settings</string>
 
-    <!-- Switching modes: the strip above the page and the launcher shortcut -->
+    <!-- Switching modes: the first section of Settings and the launcher shortcut -->
     <string name="mode_here_phone">On this phone</string>
     <string name="mode_here_server">On %1$s</string>
     <string name="mode_here_none">No server chosen</string>
-    <string name="mode_switch">Switch</string>
     <string name="mode_switch_to_phone">Switch to this phone</string>
     <string name="mode_switch_to_server">Switch to %1$s</string>
     <string name="mode_switch_to_no_server">Switch to a server</string>
@@ -66,11 +65,10 @@
     <string name="deployment_watching">Following deployment %1$d…</string>
 
     <!-- Settings -->
-    <string name="pref_cat_mode">How the app reaches HostMan</string>
-    <string name="pref_mode_switch">Run HostMan on this phone</string>
-    <string name="pref_mode_summary_phone">Full stack: HostMan, its SSH key and its database are all on this phone. Turn off to open a HostMan that runs on another machine.</string>
-    <string name="pref_mode_summary_remote">Thin client: HostMan runs on another machine and this phone opens it. Turn on to run the whole of HostMan here.</string>
-    <string name="pref_cat_remote">Server on another machine</string>
+    <string name="pref_cat_connection">Where HostMan runs</string>
+    <string name="pref_here_summary_phone">Full stack: HostMan, its SSH key and its database are all on this phone.</string>
+    <string name="pref_here_summary_remote">Thin client: HostMan runs on another machine and this phone opens it.</string>
+    <string name="pref_switch_summary">Only the choice is saved: HostMan on this phone and the list of servers stay as they are.</string>
     <string name="pref_address">Server address</string>
     <string name="pref_find">Find servers on this network</string>
     <string name="pref_cat_phone">HostMan on this phone</string>

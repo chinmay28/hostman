@@ -34,13 +34,15 @@ import java.util.concurrent.Executors
  * where each page and each message comes from, so a page from anywhere else
  * sees neither. The script is what makes a web page's downloads and
  * navigator.share() work in a web view, and how the page asks the app to
- * open its settings or follow a deployment; see [BridgeRequest].
+ * open its settings, says it has a button for them, or asks the app to
+ * follow a deployment; see [BridgeRequest].
  */
 class PageBridge(
     private val activity: AppCompatActivity,
     private val origin: Origin,
     private val mode: AppMode,
     private val onOpenSettings: () -> Unit,
+    private val onSettingsShown: () -> Unit,
     private val onWatch: (id: Long, title: String) -> Boolean,
 ) : WebViewCompat.WebMessageListener {
 
@@ -101,6 +103,10 @@ class PageBridge(
             is BridgeRequest.Hello -> reply(BridgeReply.ok(request.re, "platform" to "android", "mode" to ConfigStore.modeValue(mode), "version" to BuildConfig.VERSION_NAME))
             is BridgeRequest.OpenSettings -> {
                 onOpenSettings()
+                reply(BridgeReply.ok(request.re))
+            }
+            is BridgeRequest.SettingsShown -> main.post {
+                onSettingsShown()
                 reply(BridgeReply.ok(request.re))
             }
             is BridgeRequest.Fetch -> {

@@ -12,6 +12,21 @@ has a `## <version>` heading naming that commit's own version exactly. A push to
 yet released sits under `## Unreleased`, which never matches a version — rename
 it to the version when cutting the release.
 
+## Unreleased
+
+### Android app
+
+- **The page has the whole screen.** The line above it — where HostMan comes
+  from and **Switch** — is gone. Both now open the app's settings, in a first
+  section, *Where HostMan runs*: the server in use (or *On this phone*), one
+  tap to **Switch to this phone** / **Switch to** the server, which closes
+  Settings onto the new mode, and *Servers* beside it. The launcher shortcuts
+  are unchanged: *Switch to …* and *Settings*.
+- **Settings on any server.** HostMan's page tells the app it has its
+  *App settings* button. A page that does not — from a server older than the
+  button — gets a small settings button of the app's own in its bottom left
+  corner, above the tab bar, so the app's settings are never out of reach.
+
 ## v2026.12.108
 
 ### Android app

@@ -18,17 +18,23 @@ import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.appbar.MaterialToolbar
 import io.github.chinmay28.hostman.core.AppConfig
 import io.github.chinmay28.hostman.core.AppMode
-import io.github.chinmay28.hostman.core.ModeChange
 import io.github.chinmay28.hostman.core.ModeSwitch
 import io.github.chinmay28.hostman.core.Origin
 import io.github.chinmay28.hostman.core.ServerState
+import io.github.chinmay28.hostman.core.SwitchAction
 
 /**
  * The app's own settings — which HostMan, and how the one on the phone runs.
  * Everything about hosts and apps is in HostMan's web interface.
  *
- * Changes are saved as they are made; the main screen picks them up when it
- * comes back, restarting the server or reconnecting as needed.
+ * The first section says where HostMan is coming from and switches to the
+ * other place in one tap (ModeSwitch decides; the screen closes onto the new
+ * mode), beside the list of servers. Other changes are saved as they are
+ * made; the main screen picks them up when it comes back, restarting the
+ * server or reconnecting as needed.
+ *
+ * Reached from the page's "App settings" button, the app's own button over a
+ * page that has none, the error screen, and the launcher's Settings shortcut.
  */
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,30 +76,12 @@ class SettingsActivity : AppCompatActivity() {
             store = ConfigStore(requireContext())
             val canRunHere = LocalServer.available(requireContext())
 
-            // The mode itself lives under KEY_MODE, as ConfigStore reads it;
-            // the switch only shows it and writes it back.
-            val runOnPhone = findPreference<SwitchPreferenceCompat>(KEY_RUN_ON_PHONE)!!
-            runOnPhone.isChecked = store.load().mode == AppMode.ON_PHONE
-            runOnPhone.setOnPreferenceChangeListener { _, on ->
-                val target = if (on == true) AppMode.ON_PHONE else AppMode.REMOTE
-                when (ModeSwitch.check(target, store.load(), canRunHere)) {
-                    ModeChange.Unavailable -> {
-                        message(getString(R.string.setup_phone_unavailable))
-                        false
-                    }
-                    ModeChange.Apply -> {
-                        setMode(target)
-                        true
-                    }
-                    ModeChange.NeedsAddress -> {
-                        setMode(target)
-                        // A thin client with nowhere to go: ask where, now.
-                        listView.post {
-                            startActivity(Intent(requireContext(), ServersActivity::class.java).putExtra(ServersActivity.EXTRA_ADD, true))
-                        }
-                        true
-                    }
-                }
+            // The mode itself lives under KEY_MODE, as ConfigStore reads it,
+            // and only MainActivity writes it: this row hands it the same
+            // switch the launcher shortcut does.
+            findPreference<Preference>(KEY_MODE_SWITCH)!!.setOnPreferenceClickListener {
+                switchMode(canRunHere)
+                true
             }
 
             findPreference<Preference>(KEY_SERVERS_ROW)!!.setOnPreferenceClickListener {
@@ -171,18 +159,53 @@ class SettingsActivity : AppCompatActivity() {
             listView.clipToPadding = false
         }
 
-        private fun setMode(m: AppMode) {
-            preferenceManager.sharedPreferences!!.edit().putString(ConfigStore.KEY_MODE, ConfigStore.modeValue(m)).apply()
-            showFor(m)
+        /**
+         * One tap to the other mode, as the launcher shortcut does it: only
+         * the mode changes, and this screen closes onto it.
+         */
+        private fun switchMode(canRunHere: Boolean) {
+            val ctx = requireContext()
+            val now = store.load()
+            val target = ModeSwitch.other(now.mode)
+            when (ModeSwitch.switchTo(target, now, canRunHere)) {
+                is SwitchAction.Go -> {
+                    // MainActivity saves the mode and reopens on it (singleTask:
+                    // the running one is brought forward, this screen dropped).
+                    startActivity(ModeShortcuts.intent(ctx, target, fromSettings = true))
+                    requireActivity().finish()
+                }
+                // No server remembered: ask for one without saving anything,
+                // so backing out leaves the app as it was.
+                SwitchAction.AskAddress -> {
+                    startActivity(Intent(ctx, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_MODE, AppMode.REMOTE.name))
+                    requireActivity().finish()
+                }
+                SwitchAction.Unavailable -> message(getString(R.string.setup_phone_unavailable))
+                SwitchAction.Stay -> Unit
+            }
+        }
+
+        /** The first section: where HostMan is coming from, and where a switch goes. */
+        private fun showConnection(config: AppConfig) {
+            val canRunHere = LocalServer.available(requireContext())
+            findPreference<Preference>(KEY_MODE_HERE)!!.apply {
+                title = ModeShortcuts.here(requireContext(), config)
+                summary = getString(if (config.mode == AppMode.ON_PHONE) R.string.pref_here_summary_phone else R.string.pref_here_summary_remote)
+            }
+            findPreference<Preference>(KEY_MODE_SWITCH)!!.apply {
+                title = ModeShortcuts.there(requireContext(), config)
+                isVisible = ModeSwitch.offered(config, canRunHere)
+            }
+            val servers = config.servers
+            findPreference<Preference>(KEY_SERVERS_ROW)!!.summary = servers.current?.let {
+                resources.getQuantityString(R.plurals.pref_servers_summary, servers.size, servers.size, it.label)
+            } ?: getString(R.string.pref_servers_none)
         }
 
         override fun onStart() {
             super.onStart()
-            // Back from the server list: say what it holds now.
-            val servers = store.load().servers
-            findPreference<Preference>(KEY_SERVERS_ROW)!!.summary = servers.current?.let {
-                resources.getQuantityString(R.plurals.pref_servers_summary, servers.size, servers.size, it.label)
-            } ?: getString(R.string.pref_servers_none)
+            // Back from the server list (or a failover meanwhile): say what it holds now.
+            showConnection(store.load())
             val status = findPreference<Preference>("server_status")!!
             unobserve = LocalServer.observe { s ->
                 activity?.runOnUiThread { status.summary = describe(s) }
@@ -205,9 +228,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private fun showFor(mode: AppMode?) {
-            val phone = mode == AppMode.ON_PHONE
-            findPreference<PreferenceCategory>("cat_remote")!!.isVisible = !phone
-            findPreference<PreferenceCategory>("cat_phone")!!.isVisible = phone
+            findPreference<PreferenceCategory>("cat_phone")!!.isVisible = mode == AppMode.ON_PHONE
         }
 
         private fun showLog() {
@@ -235,7 +256,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private companion object {
-            const val KEY_RUN_ON_PHONE = "run_on_phone"
+            const val KEY_MODE_HERE = "mode_here"
+            const val KEY_MODE_SWITCH = "mode_switch"
             const val KEY_SERVERS_ROW = "servers_row"
         }
     }

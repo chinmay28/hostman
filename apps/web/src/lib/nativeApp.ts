@@ -12,6 +12,11 @@ export interface HostmanApp {
   mode: 'remote' | 'on_phone'
   /** Opens the app's own settings screen. */
   openSettings(): Promise<unknown>
+  /**
+   * Tells the app this page has a button for its settings, so it draws no
+   * button of its own over the page. Absent in an app older than the call.
+   */
+  settingsShown?(): Promise<unknown>
   /** Asks the app to follow a deployment in a notification until it ends. */
   watchDeployment(id: number, title: string): Promise<{ following: boolean }>
 }
@@ -26,6 +31,20 @@ declare global {
 export function nativeApp(): HostmanApp | null {
   const app = typeof window === 'undefined' ? undefined : window.hostmanApp
   return app && typeof app.watchDeployment === 'function' ? app : null
+}
+
+/**
+ * Tells the app, once the page is up, that it carries the app-settings button
+ * (Settings → This app, one tap away on the tab bar from every screen). The
+ * app puts a small settings button of its own over any page that does not say
+ * so — that is how an older server's page, with no button, still leads to the
+ * app's settings. Does nothing in a browser or in an app without the call;
+ * never throws.
+ */
+export function announceSettingsButton(): void {
+  const app = nativeApp()
+  if (!app || typeof app.settingsShown !== 'function') return
+  app.settingsShown().catch(() => undefined)
 }
 
 /** Deployments this page already asked the app to follow. */

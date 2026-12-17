@@ -12,7 +12,7 @@ data class ServerEntry(val address: String, val name: String = "") {
     /** The origin the address names; entries are only ever made from one that parses. */
     val origin: Origin get() = Origin.parse(address).getOrThrow()
 
-    /** What the strip, the list and a failover notice call it: the name, else the host. */
+    /** What Settings, the list and a failover notice call it: the name, else the host. */
     val label: String get() = name.trim().ifEmpty { ModeSwitch.label(origin) }
 }
 

@@ -10,6 +10,7 @@ class BridgeTest {
     fun parsesEachMessage() {
         assertEquals(BridgeRequest.Hello(1), BridgeRequest.parse("""{"t":"hello","re":1}""").getOrThrow())
         assertEquals(BridgeRequest.OpenSettings(0), BridgeRequest.parse("""{"t":"settings"}""").getOrThrow())
+        assertEquals(BridgeRequest.SettingsShown(2), BridgeRequest.parse("""{"t":"settings-shown","re":2}""").getOrThrow())
         assertEquals(
             BridgeRequest.Begin(2, "a.pdf", "application/pdf", 10, TransferAction.SAVE),
             BridgeRequest.parse("""{"t":"begin","re":2,"name":"a.pdf","mime":"application/pdf","size":10,"action":"save"}""").getOrThrow(),
@@ -55,5 +56,13 @@ class BridgeTest {
         assertEquals(false, err.getBoolean("ok"))
         assertEquals("no", err.getString("error"))
         assertEquals(true, err.getBoolean("cancelled"))
+    }
+
+    // The script the app puts into the page must send what parse() reads.
+    @Test
+    fun theBridgeScriptAnnouncesThePagesSettingsButton() {
+        val script = java.io.File("../app/src/main/assets/hostman-bridge.js").readText()
+        assertTrue(script.contains("settingsShown: function () { return call({ t: 'settings-shown' }) }"))
+        assertTrue(script.contains("openSettings: function () { return call({ t: 'settings' }) }"))
     }
 }
